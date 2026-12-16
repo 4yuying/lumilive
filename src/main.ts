@@ -658,6 +658,7 @@ function preferences() {
     }
     <label class="line">${t('連續播放')}<input id="autonext" class="switch" type="checkbox" ${autoNext ? 'checked' : ''}></label>
     <label class="line">${t('收起影片控制列')}<input id="simple-controls" class="switch" type="checkbox" aria-describedby="controls-hint" ${player.minimal ? 'checked' : ''}></label>
+    <p class="fine">${t('收起控制列時會嘗試關閉 CC。要選畫質或字幕，請顯示控制列並使用 YouTube 的設定。')}</p>
     <p class="fine" id="controls-hint">${t('在左下角操作，或按 J、K、L 倒退、播放或暫停、快轉。切換時會重載影片。直接碰觸影片仍可能顯示 YouTube 介面。')}</p>
     ${
       venue

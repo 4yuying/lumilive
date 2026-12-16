@@ -145,6 +145,11 @@ const translations = new Map<string, [string, string, string]>(
       '재생이 중단됐어요. 다시 시도하거나 YouTube에서 이어 보세요.',
     ],
     收起影片控制列: ['動画の操作バーを隠す', 'Hide video controls', '영상 컨트롤 숨기기'],
+    '收起控制列時會嘗試關閉 CC。要選畫質或字幕，請顯示控制列並使用 YouTube 的設定。': [
+      '操作バーを隠すと字幕をオフにします。画質や字幕は操作バーを表示して YouTube の設定で選べます。',
+      'We try to turn off CC when controls are hidden. Show controls to choose quality or captions in YouTube settings.',
+      '컨트롤을 숨기면 자막 끄기를 시도해요. 화질과 자막은 컨트롤을 표시한 뒤 YouTube 설정에서 선택하세요.',
+    ],
     '在左下角操作，或按 J、K、L 倒退、播放或暫停、快轉。切換時會重載影片。直接碰觸影片仍可能顯示 YouTube 介面。':
       [
         '左下のボタンか J・K・L で巻き戻し、再生・一時停止、早送りします。設定変更時に再読み込みします。動画に触れると YouTube の表示が出ることがあります。',

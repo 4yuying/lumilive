@@ -205,6 +205,7 @@ export class StagePlayer {
     return this.minimalPreference ?? !(this.song.linked && this.song.chat)
   }
   private player?: YT.Player
+  private captionsDismissed = false
   private ready = false
   private generation = 0
   private errorCode?: number
@@ -245,6 +246,7 @@ export class StagePlayer {
   }
 
   private embed(start = this.song.start) {
+    this.captionsDismissed = false
     this.start = start
     this.pendingSeek = undefined
     const frame = document.createElement('iframe')
@@ -294,6 +296,18 @@ export class StagePlayer {
     }
   }
 
+  private dismissCaptions(target: YT.Player) {
+    // Captions can load after playback starts. Leave native controls to
+    // the viewer and tolerate players without this optional module API.
+    if (!this.minimal || this.captionsDismissed) return
+    const api = target as YT.Player & {
+      unloadModule?: (name: string) => void
+    }
+    if (!api?.unloadModule) return
+    this.captionsDismissed = true
+    api.unloadModule('captions')
+  }
+
   private bind() {
     if (this.player) return
     const generation = this.generation
@@ -309,10 +323,15 @@ export class StagePlayer {
             event.target.playVideo()
           }
         },
-        onStateChange: ({ data }) => {
+        onApiChange: ({ target }) => {
+          if (generation === this.generation && this.state === 'playing') this.dismissCaptions(target)
+        },
+        onStateChange: ({ data, target }) => {
           if (generation !== this.generation || !this.ready) return
-          if (data === YT.PlayerState.PLAYING) this.status('playing')
-          else if (data === YT.PlayerState.ENDED) this.status('ended')
+          if (data === YT.PlayerState.PLAYING) {
+            this.status('playing')
+            this.dismissCaptions(target)
+          } else if (data === YT.PlayerState.ENDED) this.status('ended')
           else if (data === YT.PlayerState.BUFFERING) this.status('buffering')
           else if (data === YT.PlayerState.PAUSED || data === YT.PlayerState.CUED) {
             if (this.state !== 'ended' || data === YT.PlayerState.CUED) this.status('paused')
@@ -404,6 +423,7 @@ export class StagePlayer {
   }
 
   private load() {
+    this.captionsDismissed = false
     this.played = false
     this.status('loading')
     this.expectPosition(this.song.start)

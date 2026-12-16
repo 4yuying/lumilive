@@ -48,6 +48,11 @@ async function mockPlayer(page, seconds) {
       Player: class {
         constructor(id, { events }) {
           window.mockPlayer = this
+          this.dismissed = []
+          this.captionsReady = () => {
+            this.unloadModule = (name) => this.dismissed.push(name)
+            events.onApiChange({ target: this })
+          }
           this.frame = document.getElementById(id)
           this.fail = (data) => events.onError({ data, target: this })
           this.seconds = Number(new URL(this.frame.src).searchParams.get('start') ?? initialTime)
@@ -437,6 +442,8 @@ async function quietPhone() {
   assert.equal(await page.getAttribute('#playback', 'aria-label'), '播放')
   await page.tap('#playback')
   assert.equal(await page.getAttribute('#playback', 'aria-label'), '暫停')
+  await page.evaluate(() => window.mockPlayer.captionsReady())
+  assert.deepEqual(await page.evaluate(() => window.mockPlayer.dismissed), ['captions'])
   const frame = await page.locator('#ytstage').elementHandle()
   const before = await frame.boundingBox()
   await page.waitForSelector('#venue.resting')
@@ -473,6 +480,8 @@ async function quietPhone() {
   assert.match(await page.getAttribute('#ytstage', 'src'), /controls=1.*disablekb=0.*fs=1.*start=20/)
   assert.equal(await page.getAttribute('#playback', 'data-state'), 'paused')
   await page.tap('#playback')
+  await page.evaluate(() => window.mockPlayer.captionsReady())
+  assert.deepEqual(await page.evaluate(() => window.mockPlayer.dismissed), [])
   await page.tap('#settings')
   await page.tap('#simple-controls')
   await page.tap('#close')
