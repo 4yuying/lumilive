@@ -222,6 +222,12 @@ iframe {
     linear-gradient(to right, transparent, #000 var(--edge-stop) calc(100% - var(--edge-stop)), transparent);
   mask-composite: intersect;
 }
+#arena.terraces + #spill .floor-glow {
+  /* The white runway ends at the centre, between two banks of violet LEDs. */
+  background:
+    radial-gradient(ellipse 22% 80% at 50% 0%, #f3e8fb66, transparent),
+    linear-gradient(to bottom, #7b4bbc1c, transparent 78%);
+}
 .portrait #spill .floor-glow {
   inset-inline: -23%;
   height: clamp(30px, 10%, 78px);

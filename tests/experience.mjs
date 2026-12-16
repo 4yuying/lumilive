@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { chromium } from 'playwright'
 import { createServer } from 'vite'
-import { checkSpeakers } from './speakers.mjs'
+import { checkSpeakers, observeStage } from './speakers.mjs'
 import { personalPlaylist } from './playlist.mjs'
 
 const server = await createServer({
@@ -415,6 +415,7 @@ async function playlistDock() {
 }
 async function newConcerts() {
   const page = await visit(1280, 900, false, '#N6iEdW5cpzk')
+  await observeStage(page)
   // Before the API binds, starting a new video or chapter builds the embed URL.
   async function source(id, start, title) {
     const src = new URL(await page.getAttribute('#ytstage', 'src'))
@@ -424,6 +425,22 @@ async function newConcerts() {
     assert.equal(await page.textContent('#title'), title)
     assert.equal(await page.locator('#venue.portrait').count(), id === 'N6iEdW5cpzk' ? 1 : 0)
     await validate(page, 'song ' + id)
+    // Only the two wide rose broadcasts extend the lower audience rows.
+    // Check the actual mesh and UV mapping through the switch back to blue.
+    const extended = ['i9igSuaWcE4', 'Gv52cL0bmTk'].includes(id)
+    await page.waitForFunction((expected) => {
+      const { stage, canvas } = window.studioView
+      return canvas.classList.contains('terraces') === expected &&
+        stage.root.getObjectByName('stage-apron').visible === !expected
+    }, extended)
+    if (extended || id === '2nFCvxTjr-Q') {
+      const projection = await page.evaluate(() => {
+        const { stage, renderer } = window.studioView
+        const { map } = stage.root.getObjectByName('studio-backdrop').material
+        return [map.repeat.x, map.offset.x, renderer.getContext().getError()]
+      })
+      assert.deepEqual(projection, extended ? [1, 0, 0] : [2, -1, 0], 'studio projection ' + id)
+    }
   }
   await source('N6iEdW5cpzk', 5992, 'きゅうくらりん')
   await page.click('#songs')

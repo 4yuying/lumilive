@@ -7,19 +7,24 @@ import type { ShowLights } from './cues'
 // The camera sees the two ends of the stage at slightly different angles.
 const leftDeck = [573, 613, 744, 784]
 const rightDeck = [566, 609, 742, 788]
+const roseRightDeck = [571, 614, 742, 790]
 // The full portrait set faces the centre of the viewing area.
 const portraitDeck = [566, 609, 854, 900]
-export const speakerFoot = (side: number) => 9 - ((side < 0 ? leftDeck : rightDeck)[0] + 8) / 100
+const deckAt = (side: number, rose: boolean) =>
+  side < 0 ? leftDeck : rose ? roseRightDeck : rightDeck
+export const speakerFoot = (side: number, rose = false) => 9 - (deckAt(side, rose)[0] + 8) / 100
 
 // Original, mirrored scenery for the fixed camera in 残響散歌. The origin
 // is the upper centre of the 16 m wide picture. Units below are centimetres.
 function studioBackdrop(rose: boolean) {
   const page = document.createElement('canvas')
-  page.width = 1800
+  // The blue set repeats one wing. The rose set has six different ribbons
+  // across the centre, so keep both halves in the same texture for that set.
+  page.width = rose ? 2880 : 1800
   page.height = 1800
   const c = page.getContext('2d')!
-  c.scale(0.75, 0.75)
-  c.translate(0, 930)
+  c.scale(rose ? 0.6 : 0.75, 0.75)
+  c.translate(rose ? 2400 : 0, 930)
   const gradient = (stops: [number, string][]) => {
     const g = c.createLinearGradient(0, -930, 0, 1470)
     for (const [y, tone] of stops) g.addColorStop((y + 930) / 2400, tone)
@@ -70,19 +75,22 @@ function studioBackdrop(rose: boolean) {
           [-930, '#100c24'],
           [-420, '#23152f'],
           [-160, '#44172d'],
-          [-28, '#551b2e'],
-          [0, '#53182d'],
-          [98, '#69254b'],
-          [183, '#af57c0'],
-          [390, '#c37ed6'],
-          [542, '#f6529a'],
-          [570, '#da6483'],
-          [608, '#422362'],
-          [647, '#331747'],
-          [742, '#4d2273'],
-          [790, '#28113e'],
-          [901, '#301254'],
-          [1040, '#221238'],
+          [-28, '#48142e'],
+          [0, '#471329'],
+          [91, '#6436a8'],
+          [173, '#ae4ac4'],
+          [260, '#ac47cf'],
+          [376, '#c836c6'],
+          [480, '#dc279f'],
+          [545, '#eb297e'],
+          [570, '#ec3577'],
+          [608, '#231444'],
+          [647, '#26154f'],
+          [742, '#38206c'],
+          [790, '#221453'],
+          [864, '#372397'],
+          [903, '#342095'],
+          [1040, '#211145'],
           [1240, '#0e0d30'],
           [1470, '#05061a'],
         ]
@@ -112,27 +120,19 @@ function studioBackdrop(rose: boolean) {
   c.fillRect(0, -930, 2400, 2400)
   glow(935, 111, 187, rose ? '#cd24824d' : '#f472ff99')
   glow(1600, 294, 440, '#bcafff')
-  glow(1050, 421, 334, rose ? '#ef66cf45' : '#dffaff70')
+  glow(1050, 421, 334, rose ? '#ef66cf27' : '#dffaff70')
   // Overhead lighting grid recedes toward the singer. The luminous ribbons
   // pick up the angles and spacing of the diamonds along the top of the shot.
   for (let row = 0; row < 6; row++) {
     const y = -87 - row * 151
-    for (const d of [0, -44]) line(0, y + d, 2400, y + d, 8, '#221853bb')
+    for (const d of [0, -44]) line(0, y + d, 2400, y + d, 8, rose ? '#381632bb' : '#221853bb')
     for (let x = 0; x < 2400; x += 50)
-      line(x, y - (x % 100 ? 44 : 0), x + 50, y - (x % 100 ? 0 : 44), 4, '#332286')
+      line(x, y - (x % 100 ? 44 : 0), x + 50, y - (x % 100 ? 0 : 44), 4, rose ? '#542340' : '#332286')
   }
   // Continue the six ceiling strips from the top edge. Project the
   // corners toward the same vanishing point as the fixed-camera shot.
-  for (const [x, width, phase] of [
-    [99, 94, 6],
-    [250, 108, 5],
-    [433, 124, 7],
-    [922, 115, 0],
-    [1350, 122, 0],
-    [1830, 150, 0],
-  ]) {
-    const project = (u: number, y: number) => (x + u) * (1 + y / 540)
-    const end = x <= 250 ? 110 : x === 433 ? 79 : 1
+  function ribbon(x: number, width: number, phase: number, end: number, rings = false, slope = x / 540) {
+    const project = (u: number, y: number) => x + slope * y + u * (1 + y / 540)
     const half = width / 2
     c.beginPath()
     c.moveTo(project(-half, -300), -300)
@@ -145,7 +145,7 @@ function studioBackdrop(rose: boolean) {
         ? [
             [-300, '#621438'],
             [-110, '#961f45'],
-            [0, '#bb2350'],
+            [0, '#d4255d'],
             [110, '#d13b68'],
           ]
         : [
@@ -159,20 +159,21 @@ function studioBackdrop(rose: boolean) {
     c.save()
     c.clip()
     c.lineWidth = 2.25
-    c.strokeStyle = rose ? '#efcfdb' : '#70ecff'
+    c.strokeStyle = rose ? '#cae1ff' : '#70ecff'
     c.shadowBlur = rose ? 3 : 6
     c.shadowColor = rose ? '#ffb2c5' : '#53dcff'
     let first = phase
-    while (first < end) first = (first + 30) / (1 - 30 / 540)
+    const period = rose && rings ? 22 : 30
+    while (first < end) first = (first + period) / (1 - period / 540)
     for (let y = first; y > -316;) {
       const h = 15 * (1 + y / 540)
       const r = width * 0.29
       c.beginPath()
-      if (x === 250) {
+      if (rings) {
         const size = 1 + y / 540
-        c.ellipse(project(0, y), y, 29 * size, 9 * size, 0.21, 0, Math.PI * 2)
+        c.ellipse(project(0, y), y, 29 * size, 9 * size, Math.sign(x) * 0.21, 0, Math.PI * 2)
         c.stroke()
-        y -= 1.45 * h
+        y -= rose ? period * size : 1.45 * h
         continue
       }
       c.moveTo(project(0, y + h), y + h)
@@ -186,6 +187,14 @@ function studioBackdrop(rose: boolean) {
     c.restore()
     for (const dx of [-half, half]) line(project(dx, -300), -300, project(dx, end), end, 2.5, '#c7aaff99', 8)
   }
+  if (!rose) {
+    ribbon(99, 94, 6, 110)
+    ribbon(250, 108, 5, 110, true)
+    ribbon(433, 124, 7, 79)
+  }
+  ribbon(922, 115, 0, 1)
+  ribbon(1350, 122, 0, 1)
+  ribbon(1830, 150, 0, 1)
   for (const y of [-78, -370, -679]) {
     for (let x = 68; x < 2400; x += 171) lamp(x, y, rose ? 10 : 19)
   }
@@ -300,8 +309,8 @@ function studioBackdrop(rose: boolean) {
   }
   for (let i = 0; i < 12; i++) lamp(936 + i * 126, -5 + 2.35 * i * i, 23)
   // Keep the blue wash behind the white decks, especially at the seam.
-  glow(804, 681, 152, rose ? '#7414993a' : '#73bbff56')
-  glow(798, 526, 88, rose ? '#ff64b64a' : '#86d4ff90')
+  glow(804, 681, 152, rose ? '#61189923' : '#73bbff56')
+  glow(798, 526, 88, rose ? '#ff64b621' : '#86d4ff90')
   // The two catwalks narrow as they turn away from the camera.
   function platform(top: number, bottom: number, outerTop: number, outerBottom: number) {
     const outline = new Path2D()
@@ -445,46 +454,92 @@ function studioBackdrop(rose: boolean) {
     c.fillRect(x - 13, y - 18, 26, 26)
     lamp(x, y - 17, 17)
   }
-  glow(398, 878, 108, '#d7e4ff92')
-  glow(654, 901, 178, '#75c6ff60')
-  glow(818, 165, 92, '#c87eff65')
+  glow(398, 878, 108, rose ? '#cfbfff20' : '#d7e4ff92')
+  glow(654, 901, 178, rose ? '#7459fc26' : '#75c6ff60')
+  glow(818, 165, 92, rose ? '#d165ff38' : '#c87eff65')
   const fade = c.createLinearGradient(0, 0, 2400, 0)
   fade.addColorStop(0.48, 'transparent')
   fade.addColorStop(0.7, '#31288126')
   fade.addColorStop(1, '#141142fb')
   c.fillStyle = fade
   c.fillRect(0, -930, 2400, 2400)
+  if (rose) {
+    // Mirror only the structure. Rings and diamonds alternate all the way
+    // across the shot instead of reversing at the centre line.
+    c.save()
+    c.scale(-1, 1)
+    c.drawImage(page, page.width / 2, 0, page.width / 2, page.height, 0, -930, 2400, 2400)
+    c.restore()
+    ribbon(-410, 101, 0, 82, false, -0.66)
+    ribbon(-270, 99, 13, 106, true, -0.32)
+    ribbon(-114, 99, -4, 108, false, -0.06)
+    ribbon(68, 101, 4, 108, true, 0.19)
+    ribbon(245, 105, 15, 106, false, 0.45)
+    ribbon(414, 106, 10, 82, true, 0.68)
+    glow(-24, 14, 292, '#cb7cffe0')
+    for (const sign of [-1, 1]) {
+      glow(sign * 359, 15, 160, '#e46ace80')
+      glow(sign * 789, 101, 136, '#ffa2ccae')
+      const wash = c.createLinearGradient(0, -14, 0, 234)
+      wash.addColorStop(0, '#ffb5c700')
+      wash.addColorStop(0.46, '#ff8bad95')
+      wash.addColorStop(1, '#ff73bc00')
+      shape(
+        [
+          [sign * 687, -14],
+          [sign * 710, -14],
+          [sign * 970, 234],
+          [sign * 843, 234],
+        ],
+        wash,
+      )
+    }
+  }
   return page
 }
 
-export function studioScenery(lights: ShowLights) {
-  const rose = { value: lights.rose }
-  const sensing = { value: lights.sensing }
-  const texture = new T.CanvasTexture(studioBackdrop(lights.rose))
+function studioTexture(rose: boolean) {
+  const texture = new T.CanvasTexture(studioBackdrop(rose))
   texture.colorSpace = T.SRGBColorSpace
-  texture.wrapS = T.MirroredRepeatWrapping
-  texture.repeat.x = 2
-  texture.offset.x = -1
+  if (!rose) {
+    texture.wrapS = T.MirroredRepeatWrapping
+    texture.repeat.x = 2
+    texture.offset.x = -1
+  }
+  return texture
+}
+
+export function studioScenery(lights: ShowLights, roseSet: boolean) {
+  // The camera layout stays fixed when a spectator changes the lighting.
+  const rose = { value: roseSet }
+  const sensing = { value: lights.sensing }
+  const extension = { value: false }
+  const nativePalette = { value: false }
+  const cabinetGrade = new T.Matrix3()
   const motion = { value: new T.Vector4() }
-  const material = new T.MeshBasicMaterial({ map: texture })
+  const material = new T.MeshBasicMaterial({ map: studioTexture(roseSet) })
   material.onBeforeCompile = (shader) => {
     shader.uniforms.motion = motion
     shader.uniforms.rose = rose
+    shader.uniforms.nativePalette = nativePalette
     shader.uniforms.sensing = sensing
+    shader.uniforms.extension = extension
     shader.uniforms.stageGrade = { value: lights.grade }
     shader.uniforms.zones = { value: lights.zones }
     shader.fragmentShader =
       spatialLight +
-      'uniform vec4 motion; uniform mat3 stageGrade; uniform bool rose; uniform bool sensing;\n' +
+      'uniform vec4 motion; uniform mat3 stageGrade; uniform bool rose; uniform bool nativePalette; uniform bool sensing; uniform bool extension;\n' +
       shader.fragmentShader
         .replace(
           '#include <map_fragment>',
           `
       #include <map_fragment>
-      vec2 p=vec2(abs(vMapUv.x)*2400.,(1.-vMapUv.y)*2400.-930.);
+      float horizontal=rose ? 2.*vMapUv.x-1. : vMapUv.x;
+      vec2 p=vec2(abs(horizontal)*2400.,(1.-vMapUv.y)*2400.-930.);
       float sweep=pow(max(0.,cos(p.x*.012+p.y*.007-motion.x*1.9)),6.);
       // Keep the central LED wall steady as the light moves along the truss.
-      diffuseColor.rgb+=vec3(.028,.052,.10)*sweep*motion.z*smoothstep(255.,428.,p.x);
+      float wash=rose ? .24 : 1.;
+      diffuseColor.rgb+=vec3(.028,.052,.10)*sweep*motion.z*smoothstep(255.,428.,p.x)*wash;
       float wings=max(smoothstep(530.,1770.,p.x),smoothstep(45.,570.,-p.y));
       diffuseColor.rgb*=mix(vec3(1.),vec3(.20,.18,.42),wings*motion.w);
     `,
@@ -493,9 +548,17 @@ export function studioScenery(lights: ShowLights) {
           '#include <colorspace_fragment>',
           `#include <colorspace_fragment>
           vec3 wall = gl_FragColor.rgb;
+          if(extension && p.y>810.) {
+            // At the camera edge only the middle eight metres are runway.
+            // A soft reflection of the white floor falls away into the seats.
+            float radius=length(vec2(p.x/401.,max(0.,p.y-899.)/78.));
+            float floor=1.-smoothstep(.88,1.08,radius);
+            vec3 pearl=mix(vec3(.85,.78,.89),vec3(.97,.96,.98),smoothstep(210.,333.,p.x));
+            wall=mix(wall,pearl,floor*(1.-smoothstep(900.,979.,p.y)));
+          }
           float chroma = max(wall.r, max(wall.g,wall.b))-min(wall.r,min(wall.g,wall.b));
-          float tint = sensing ? .08+.85*smoothstep(.035,.53,chroma) : (rose ? 0. : 1.);
-          vec2 metres=vec2(vMapUv.x*24.,9.-p.y*.01);
+          float tint = sensing ? .08+.85*smoothstep(.035,.53,chroma) : (nativePalette ? 0. : 1.);
+          vec2 metres=vec2(horizontal*24.,9.-p.y*.01);
           vec3 localGrade=rigLight(wall,stageGrade * wall,metres);
           gl_FragColor.rgb = mix(wall, max(vec3(0.),localGrade),tint);`,
         )
@@ -538,8 +601,8 @@ export function studioScenery(lights: ShowLights) {
   const wall = new T.PlaneGeometry(48, 24, 192, heights.length - 1)
   const uv = wall.getAttribute('uv')
   const position = wall.getAttribute('position')
-  const terraces = terraceLights(motion, false, lights, rose, sensing)
-  const closeTerraces = terraceLights(motion, true, lights, rose, sensing)
+  const terraces = terraceLights(motion, false, lights, rose, nativePalette, extension)
+  const closeTerraces = terraceLights(motion, true, lights, rose, nativePalette, extension)
   closeTerraces.add(runwayLight(motion, lights))
   let lastCrop: boolean | undefined
   // Pin just the four central light strips to the broadcast at the join.
@@ -570,9 +633,11 @@ export function studioScenery(lights: ShowLights) {
       const u = (i % columns) / (columns - 1)
       const row = Math.floor(i / columns)
       const y = heights[row]
-      const shift = y < 600 ? 22 * (1 - T.MathUtils.smoothstep(Math.abs(u - 0.5) * 4800, 150, 200)) : 0
+      const shift =
+        !rose.value && y < 600 ? 22 * (1 - T.MathUtils.smoothstep(Math.abs(u - 0.5) * 4800, 150, 200)) : 0
       const deckIndex = rightDeck.indexOf(y)
-      const landscapeY = deckIndex >= 0 && u < 0.5 ? leftDeck[deckIndex] : y
+      const deck = deckAt(u - 0.5, rose.value)
+      const landscapeY = deckIndex >= 0 ? deck[deckIndex] : y
       const projectedY = portrait ? closeHeights[row] : landscapeY
       const x = (u - 0.5) * 4800
       // The LED wall in the broadcast ends in the dark truss on the left.
@@ -597,15 +662,22 @@ export function studioScenery(lights: ShowLights) {
     wall.computeBoundingSphere()
   }
   const scenery = new T.Mesh(wall, material)
+  scenery.name = 'studio-backdrop'
   scenery.add(terraces, closeTerraces)
-  function updatePalette() {
+  function updatePalette(roseSet: boolean, extend: boolean) {
+    extension.value = extend
     sensing.value = lights.sensing
-    if (rose.value === lights.rose) return
-    rose.value = lights.rose
-    texture.image = studioBackdrop(lights.rose)
-    texture.needsUpdate = true
+    nativePalette.value = lights.rose && !lights.sensing
+    if (nativePalette.value) cabinetGrade.identity()
+    else cabinetGrade.copy(lights.grade)
+    if (rose.value === roseSet) return
+    rose.value = roseSet
+    lastCrop = undefined
+    // The two canvases have different sizes and need separate GPU storage.
+    material.map!.dispose()
+    material.map = studioTexture(roseSet)
   }
-  return { scenery, motion, setPortrait, updatePalette }
+  return { scenery, motion, setPortrait, updatePalette, rose, nativePalette, cabinetGrade }
 }
 
 // Project two fans of coloured light across the front steps. Coordinates
@@ -669,7 +741,11 @@ function runwayLight(motion: { value: T.Vector4 }, { grade, zones }: ShowLights)
 // Broad, pearl-white enclosures with a perforated grille over both drivers.
 export const cabinetWidth = 2.6
 export const cabinetHeight = 4.2
-export function studioSpeaker(motion: { value: T.Vector4 }, grade: T.Matrix3) {
+export function studioSpeaker(
+  motion: { value: T.Vector4 },
+  grade: T.Matrix3,
+  nativePalette: { value: boolean },
+) {
   const page = document.createElement('canvas')
   page.width = 448
   page.height = 728
@@ -737,12 +813,19 @@ export function studioSpeaker(motion: { value: T.Vector4 }, grade: T.Matrix3) {
   const texture = new T.CanvasTexture(page)
   texture.colorSpace = T.SRGBColorSpace
   const grille = new T.MeshBasicMaterial({ map: texture })
-  // Only the large driver's light ring pulses, behind the silver mesh.
+  // Project mirrored violet beams over the grilles from the floor lights.
   grille.onBeforeCompile = (shader) => {
     shader.uniforms.motion = motion
+    shader.uniforms.nativePalette = nativePalette
     shader.uniforms.stageGrade = { value: grade }
+    shader.vertexShader =
+      'varying float wing;\n' +
+      shader.vertexShader.replace(
+        '#include <project_vertex>',
+        '#include <project_vertex>\n wing=sign(modelMatrix[3].x);',
+      )
     shader.fragmentShader =
-      'uniform vec4 motion; uniform mat3 stageGrade;\n' +
+      'uniform vec4 motion; uniform mat3 stageGrade; uniform bool nativePalette; varying float wing;\n' +
       shader.fragmentShader
         .replace(
           '#include <map_fragment>',
@@ -750,10 +833,25 @@ export function studioSpeaker(motion: { value: T.Vector4 }, grade: T.Matrix3) {
       #include <map_fragment>
       vec2 point=vec2(vMapUv.x-.5,.679-vMapUv.y)*vec2(448.,728.);
       float pulse=pow(.5+.5*cos(2.*motion.y),4.);
-      float dist=abs(length(point)-64.);
+      float dist=abs(length(point)-(nativePalette ? 75. : 64.));
       float led=exp(-dist*dist/18.)+.22*exp(-dist*dist/410.);
-      diffuseColor.rgb*=1.-motion.w*.18;
-      diffuseColor.rgb+=vec3(.76,.39,.96)*led*(.028+.72*pulse);
+      if(nativePalette) {
+        // Preserve the cone highlights under the charcoal mesh.
+        float luma=dot(diffuseColor.rgb,vec3(.25,.65,.10));
+        float metal=mix(.36,1.,smoothstep(.46,.95,luma));
+        float cone=1.-smoothstep(148.,165.,length(point));
+        diffuseColor.rgb=vec3(1.,.98,1.02)*(luma*mix(metal,1.28,cone)+.009);
+        diffuseColor.rgb+=vec3(1.,.37,.56)*led*(.10+.67*pulse);
+        float x=(vMapUv.x-.5)*wing;
+        float h=vMapUv.y;
+        float angle=.28+.26*sin(motion.x*.94);
+        vec2 rays=vec2(x-.27+h*angle,x-.48+h*(1.42-angle));
+        vec2 light=exp(-rays*rays*470.)+.25*exp(-rays*rays*105.);
+        diffuseColor.rgb+=vec3(.155,.012,.69)*(light.x+light.y)*motion.z;
+      } else {
+        diffuseColor.rgb*=1.-motion.w*.18;
+        diffuseColor.rgb+=vec3(.76,.39,.96)*led*(.028+.72*pulse);
+      }
       `,
         )
         .replace(
@@ -771,7 +869,8 @@ function terraceLights(
   portrait: boolean,
   show: ShowLights,
   rose: { value: boolean },
-  sensing: { value: boolean },
+  nativePalette: { value: boolean },
+  extension: { value: boolean },
 ) {
   const lights: number[] = []
   const tints: number[] = []
@@ -814,7 +913,8 @@ function terraceLights(
     uniforms: {
       motion,
       rose,
-      sensing,
+      nativePalette,
+      extension,
       grade: { value: show.grade },
       zones: { value: show.zones },
       sticks: { value: show.sticks },
@@ -826,7 +926,8 @@ function terraceLights(
     vertexShader: `
       uniform vec4 motion;
       uniform bool rose;
-      uniform bool sensing;
+      uniform bool nativePalette;
+      uniform bool extension;
       ${spatialLight}
       uniform mat3 grade;
       uniform vec4 sticks;
@@ -838,28 +939,43 @@ function terraceLights(
       varying float brightness;
       void main(){
         float phase=motion.y+lightData.w;
+        vec2 base=lightData.xy;
+        float size=lightData.z;
+        float visible=1.;
+        if(extension && base.y<1.1) {
+          // Below the checked floor the lights are 62.4 cm apart. Remove
+          // the random seat jitter where rows continue through the join.
+          float index=floor((.47-base.y)/.56+.5);
+          float odd=mod(index,2.);
+          float column=floor((lightData.x-.23*odd)/.48);
+          base.x=column*.624+.11-.20*odd-(column<0. ? .085 : 0.);
+          base.y=.46-.57*index;
+          visible=smoothstep(.91,1.12,length(vec2(base.x/4.,max(0.,-base.y)/1.12)));
+        }
         light=max(vec3(0.),rigLight(tint,grade*tint,lightData.xy));
         float theta=-.37*cos(motion.y-.1-.055*sin(lightData.w));
         if(rose) {
           // Alternating rows form a soft chevron across the distant seats.
-          float row=floor((lightData.y-.15)/.44);
-          float bank=fract(lightData.x*2.39+lightData.w);
-          vec3 diode = bank < .47 ? vec3(1.,.47,.2) :
-            (bank < .75 ? vec3(.95,.23,.5) : vec3(.57,.33,.98));
-          light=sensing ? mix(diode,light,.86) : diode;
-          theta=(.37+.12*cos(motion.y+lightData.w*.19)) * (mod(row,2.)*2.-1.);
+          float row=base.y<1.1 ? floor((.46-base.y)/.57+.5) : floor((base.y-.15)/.44);
+          float bank=mod(floor(base.x/(base.y<1.1 ? .624 : .21)+.5)+row+step(base.x,0.),2.);
+          vec3 diode = bank < 1. ? vec3(1.,.12,.16) : vec3(.49,.15,1.);
+          light=nativePalette ? diode : mix(diode,light,.86);
+          theta=(.25+.20*cos(motion.y+lightData.w*.12)) * (mod(row,2.)*2.-1.);
+          size=base.y<1.1 ? .70 : size*1.19;
         }
         if(sticks.w>.5) light=sticks.w>1.5 ? tint : sticks.rgb;
         vec2 up=vec2(sin(theta),cos(theta));
         vec2 across=vec2(up.y,-up.x);
         local=position.xy*vec2(.92,1.92);
-        vec2 p=lightData.xy+lightData.z*(1.2*across*local.x+up*(.9*(local.y+.5)+.1*follow.y));
+        vec2 p=base+size*(1.2*across*local.x+up*(.9*(local.y+.5)+.1*follow.y));
         float sweep=.5+.5*cos(motion.y*.5-abs(lightData.x)*.65+lightData.y*.42);
         brightness=(.79+.09*cos(phase*2.)+.19*sweep*sweep+.17*follow.y)*smoothstep(-2.8,.1,lightData.y)*(1.-motion.w*.24);
-        if(rose) brightness*=.83;
+        brightness*=visible;
+        if(rose) brightness*=1.06;
         gl_Position=projectionMatrix*modelViewMatrix*vec4(p,.009,1.);
       }`,
     fragmentShader: `
+      uniform bool rose;
       varying vec2 local;
       varying float brightness;
       varying vec3 light;
@@ -869,6 +985,10 @@ function terraceLights(
         float core=1.-smoothstep(.023,.073,sqrt(r2));
         float glow=exp(-r2*29.);
         vec3 color=(vec3(.27,.28,.4)+light*.42)*core+light*.53*glow;
+        if(rose) {
+          core=1.-smoothstep(.003,.069,sqrt(r2));
+          color=vec3(.92,.88,.96)*core + light*(.62*exp(-r2*41.)+.055*exp(-r2*10.));
+        }
         gl_FragColor=vec4(color,brightness);
       }`,
   })

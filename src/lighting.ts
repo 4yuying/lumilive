@@ -368,6 +368,7 @@ export function createStage(lights: ShowLights) {
 
   block(0, 4.5, -0.17, 16.3, 9.18, 0.23, 0x040416)
   const apron = stageApron(cue, house.uniforms)
+  apron.mesh.name = 'stage-apron'
   venue.add(apron.mesh)
   for (let j = -40; j <= 40; j++) {
     const x = j * 0.52
@@ -447,9 +448,9 @@ export function createStage(lights: ShowLights) {
     }
   }
   // Grade built-in materials in the same display space as the stage shaders.
-  function gradeStageMaterial(mat: T.MeshBasicMaterial | T.MeshLambertMaterial) {
+  function gradeStageMaterial(mat: T.MeshBasicMaterial | T.MeshLambertMaterial, tint = grade) {
     mat.onBeforeCompile = (shader) => {
-      shader.uniforms.grade = { value: grade }
+      shader.uniforms.grade = { value: tint }
       shader.uniforms.zones = { value: lights.zones }
       const positionVarying = 'varying vec2 fixture;\n'
       shader.vertexShader =
@@ -528,8 +529,8 @@ export function createStage(lights: ShowLights) {
   let studioWall: ReturnType<typeof studioScenery> | undefined
   const cabinets: { cabinet: T.Group; wing: T.Group }[] = []
   const innerSet = new T.Group()
-  function buildStudio() {
-    studioWall = studioScenery(lights)
+  function buildStudio(rose: boolean) {
+    studioWall = studioScenery(lights, rose)
     studioSet.add(studioWall.scenery, innerSet)
     for (const s of [-1, 1]) {
       for (const [x, angle] of [
@@ -541,7 +542,7 @@ export function createStage(lights: ShowLights) {
         beam(s * x, 1.65, 0.52, s * angle, 12, 0.9, 0x81deff, 0.7, 0.13, x, innerSet)
       }
     }
-    const grille = studioSpeaker(studioWall.motion, grade)
+    const grille = studioSpeaker(studioWall.motion, studioWall.cabinetGrade, studioWall.nativePalette)
     const key = new T.DirectionalLight(0xfffaff, 2.5)
     key.position.set(-0.25, 1, 1)
     studioSet.add(key, new T.HemisphereLight(0xe9e7ff, 0x8883dd, 1.3))
@@ -590,7 +591,8 @@ export function createStage(lights: ShowLights) {
       shadow.position.set(0, -cabinetHeight / 2 - 0.04, -0.1)
       shadow.scale.set(4.9, 0.53, 1)
       // The grille already applies the grade in its own shader.
-      for (const mat of [box.material, base.material, shadow.material]) gradeStageMaterial(mat)
+      for (const mat of [box.material, base.material, shadow.material])
+        gradeStageMaterial(mat, studioWall.cabinetGrade)
       cabinet.add(box, front, base, shadow)
       const wing = cabinet.clone()
       const side = sign < 0 ? 'left' : 'right'
@@ -686,7 +688,7 @@ export function createStage(lights: ShowLights) {
           wing,
           eye,
           sign * Math.min(12.5, screenEdge + room * 0.5),
-          speakerFoot(sign),
+          speakerFoot(sign, studioWall?.rose.value),
           size,
           0.08 + 0.14 * T.MathUtils.smoothstep(room, 3.6, 6),
         )
@@ -694,7 +696,7 @@ export function createStage(lights: ShowLights) {
     }
   }
   const sessions = new Map<'night' | 'lilac', T.Group>()
-  function update(studio: boolean, reduced: boolean, softenFloor: boolean, theme?: StudioTheme) {
+  function update(studio: boolean, reduced: boolean, softenFloor: boolean, theme?: StudioTheme, terraces = false) {
     const separate = theme === 'night' || theme === 'lilac'
     if (separate && !sessions.has(theme)) {
       const set = sessionStage(theme, lights)
@@ -702,15 +704,16 @@ export function createStage(lights: ShowLights) {
       venue.add(set)
     }
     for (const [name, set] of sessions) set.visible = theme === name
-    if (studio && !separate && !studioSet.children.length) buildStudio()
+    if (studio && !separate && !studioSet.children.length) buildStudio(theme === 'rose')
     studioSet.visible = studio && !separate
     root.visible = !studio
+    apron.mesh.visible = !terraces
     apron.studio.value = studio && theme !== 'night' ? 1 : 0
     apron.softenFloor.value = studio && softenFloor && !separate
     const { x: q, y: beat, z: boost, w: level } = cue
     house.update(studio, reduced, venue.scale.y)
     if (studioSet.visible && studioWall) {
-      studioWall.updatePalette()
+      studioWall.updatePalette(theme === 'rose', terraces)
       studioWall.motion.value.set(q, beat * Math.PI, level, lights.calm)
     }
     const pulse = reduced ? 0.35 : Math.pow(0.5 + 0.5 * Math.cos(beat * Math.PI * 2), 3)

@@ -266,7 +266,10 @@ export class Venue {
     }
     const mobilePortrait = !!this.player.song.portrait && (this.width < 690 || this.height < 540)
     const { theme } = this.player.song
-    this.stage.update(studio, this.reduced, mobilePortrait, theme)
+    // In this wide shot the lower terrace continues past the camera crop.
+    const terraces = studio && theme === 'rose' && !this.player.song.portrait
+    this.canvas.classList.toggle('terraces', terraces)
+    this.stage.update(studio, this.reduced, mobilePortrait, theme, terraces)
     if (studio && (!theme || theme === 'rose'))
       this.stage.fitSpeakers(
         this.speakerLimit,
@@ -283,6 +286,7 @@ export class Venue {
       this.videoWidth,
       this.videoHeight,
       !!this.player.song.portrait,
+      terraces,
     )
     this.penlight.update(
       ms,

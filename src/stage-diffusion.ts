@@ -16,6 +16,7 @@ export class StageDiffusion {
       bounds: { value: this.bounds },
       crop: { value: this.crop },
       portrait: { value: false },
+      terraces: { value: false },
     },
     depthTest: false,
     depthWrite: false,
@@ -33,6 +34,7 @@ export class StageDiffusion {
       uniform vec4 bounds; // centre x, bottom y, half-width, height in drawing-buffer pixels
       uniform vec4 crop;
       uniform bool portrait;
+      uniform bool terraces;
       void main() {
         vec2 p = gl_FragCoord.xy - bounds.xy;
         float x = abs(p.x) - bounds.z;
@@ -50,6 +52,8 @@ export class StageDiffusion {
         // A fixed spiral of bilinear taps avoids a moving noise pattern.
         vec2 uv = (gl_FragCoord.xy - crop.xy) / crop.zw;
         vec2 radius = min(35., h * .054) * (.45 + .55 * strength) / crop.zw;
+        // Keep individual lights legible where the audience crosses the seam.
+        if (terraces) radius *= mix(.92, .31, smoothstep(.41, .56, abs(p.x) / bounds.z));
         vec2 direction = vec2(1., 0.);
         vec3 light = vec3(0.);
         for (int i = 0; i < 32; ++i) {
@@ -74,6 +78,7 @@ export class StageDiffusion {
     width: number,
     height: number,
     portrait: boolean,
+    terraces: boolean,
   ) {
     const { x: w, y: h } = renderer.getDrawingBufferSize(this.viewport)
     const scale = renderer.getPixelRatio()
@@ -96,6 +101,7 @@ export class StageDiffusion {
     }
     this.crop.set(x, y, cropW, cropH)
     this.material.uniforms.portrait.value = portrait
+    this.material.uniforms.terraces.value = terraces
     renderer.copyFramebufferToTexture(this.texture, this.origin.set(x, y))
     const clear = renderer.autoClear
     renderer.autoClear = false

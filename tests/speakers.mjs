@@ -1,8 +1,6 @@
 import assert from 'node:assert/strict'
 
-// Read the actual scene after projection. The shadow plane intentionally
-// extends beyond the box, so only measure the enclosure, grille and foot.
-export async function checkSpeakers(page, label) {
+export async function observeStage(page) {
   await page.evaluate(async () => {
     if (window.studioView) return
     const module = performance
@@ -17,6 +15,12 @@ export async function checkSpeakers(page, label) {
     }
   })
   await page.waitForFunction(() => !!window.studioView)
+}
+
+// Read the actual scene after projection. The shadow plane intentionally
+// extends beyond the box, so only measure the enclosure, grille and foot.
+export async function checkSpeakers(page, label) {
+  await observeStage(page)
   const boxes = await page.evaluate(async () => {
     const { stage, camera, canvas } = window.studioView
     const viewport = canvas.getBoundingClientRect()
