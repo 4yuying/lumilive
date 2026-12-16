@@ -493,6 +493,10 @@ footer {
     transform: scaleY(calc(0.73 + 0.85 * var(--kick, 0)));
   }
 }
+#venue:has(#follow.listening) #show {
+  opacity: 1;
+}
+#venue:has(#follow.listening) #show::before,
 #follow.listening::before {
   content: '';
   position: absolute;

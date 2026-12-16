@@ -122,7 +122,7 @@ function cancelFinale() {
 }
 el('#stop-encore').onclick = () => venue?.stopEncore()
 const advancing = new Set<string>()
-const disposeQuiet = venue && quietControls(player, venue)
+const disposeQuiet = venue && quietControls(player, venue, () => closePanel(false))
 if (venue) {
   venue.onClimax = () => notice(t('全場熱度爆表！'))
   // Keep the effects hint true to the stage, as a tapped tempo retunes it.
@@ -376,7 +376,7 @@ preshow.start()
 function seat(number: number) {
   return 'A-' + String(number).padStart(3, '0')
 }
-function closePanel() {
+function closePanel(restoreFocus = true) {
   playlist.unmount()
   panel.hidden = true
   panel.classList.remove('song-menu', 'dock-menu', 'entry-panel', 'sliding')
@@ -393,7 +393,7 @@ function closePanel() {
   // The mobile sheet hides both toolbars. Restore the full stage geometry
   // in this frame, before the new player becomes interactive.
   layout.measure()
-  previousFocus?.focus({ preventScroll: true })
+  if (restoreFocus) previousFocus?.focus({ preventScroll: true })
 }
 function swatches(group: string, selected?: string) {
   const radios = Object.entries(colors).map(([name, color]) => {
@@ -793,6 +793,7 @@ function openPanel(which: string, sliding = false) {
   }
   if (opened === 'songs') playlist.unmount()
   // The last first-visit tip points at these two menus.
+  if (which === 'beat') guide.done(1)
   if (which === 'views' || which === 'beat') guide.done(2)
   previousFocus = el('[data-panel="' + which + '"]')
   for (const button of document.querySelectorAll<HTMLElement>('[data-panel]'))
@@ -881,7 +882,7 @@ for (const btn of document.querySelectorAll<HTMLElement>('[data-panel]')) {
   btn.ariaExpanded = 'false'
   btn.onclick = () => openPanel(btn.dataset.panel!)
 }
-el('#close').onclick = closePanel
+el('#close').onclick = () => closePanel()
 el('#arena').addEventListener('click', () => {
   if (opened) closePanel()
 })
@@ -905,7 +906,7 @@ document.addEventListener('keydown', (e) => {
     e.ctrlKey ||
     e.metaKey ||
     e.altKey ||
-    e.target instanceof HTMLInputElement ||
+    (e.target instanceof HTMLInputElement && !(opened === 'beat' && e.key.toLowerCase() === 'h')) ||
     e.target instanceof HTMLSelectElement
   )
     return
