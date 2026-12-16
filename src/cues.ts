@@ -2,6 +2,8 @@ import type { Song, StagePlayer } from './player'
 import type { Cheer } from './room'
 import type { Reading } from './light-sensor'
 import { MathUtils, Matrix3, Vector2, Vector3, Vector4 } from 'three'
+import { lampGrade } from './spatial-light.ts'
+import { debutLighting, type DebutBackdrop } from './debut-lights.ts'
 import { PenlightPalette } from './penlight-wave.ts'
 import { resolveProfile, type EffectMode, type Profile } from './show-profile.ts'
 
@@ -65,20 +67,7 @@ function softLight({ r, g, b, strength }: Reading) {
 }
 export function detectedWash(reading: Reading & { zones?: Reading[] }): Wash {
   const { r, g, b, strength } = reading
-  // Re-light the blue-violet lamps from their luminance so red and green
-  // scenes still have a bright source. Keep a little of each original hue.
-  const { x, y, z } = softLight(reading)
-  const grade = new Matrix3().set(
-    0.09 + 0.16 * x,
-    0.26 * x,
-    0.58 * x,
-    0.16 * y,
-    0.09 + 0.26 * y,
-    0.58 * y,
-    0.16 * z,
-    0.26 * z,
-    0.09 + 0.58 * z,
-  )
+  const grade = lampGrade(softLight(reading))
   const spill =
     '#' +
     [r, g, b]
@@ -327,6 +316,7 @@ export class ShowLights {
   spill = ''
   rose = false
   sensing = false
+  backdrop?: DebutBackdrop
   readonly cue = new Vector4()
   readonly grade = new Matrix3()
   readonly zones = Array.from({ length: 4 }, () => new Vector4(0, 0, 0, 0))
@@ -619,14 +609,16 @@ export class ShowLights {
     const sensed = auto && blend ? settings.screenLight : undefined
     this.sensing = !!sensed
     this.rose = song.theme === 'rose' && auto && blend
-    const lighting = !blend
-      ? waiting[song.show]
-      : (sensed ??
-        (this.rose
-          ? roseSet
-          : auto && song.scene && song.scene !== 'auto'
-            ? waiting[song.show]
-            : cueAt(player.chapter?.program ?? song.show, player.lightingTime, settings.mood)))
+    const customScene = song.scene && song.scene !== 'auto'
+    const debut = customScene ? undefined : debutLighting(song.id, player.position)
+    this.backdrop = debut?.backdrop
+    let lighting: Wash
+    if (!blend) lighting = waiting[song.show]
+    else if (sensed) lighting = sensed
+    else if (this.rose) lighting = roseSet
+    else if (auto && customScene) lighting = waiting[song.show]
+    else if (auto && debut) lighting = debut
+    else lighting = cueAt(player.chapter?.program ?? song.show, player.lightingTime, settings.mood)
     this.spill = lighting.spill
     // A sudden rise of the stage light is a hit: a bright cue on the sheet or
     // a flash in a shared tab. Answer it on the audience, never on the video.
@@ -653,7 +645,7 @@ export class ShowLights {
 
     for (let i = 0; i < this.zones.length; i++) {
       const current = this.zones[i]
-      const goal = sensed?.zones?.[i]
+      const goal = lighting.zones?.[i]
       if (!goal) current.w = 0
       else if (changed || current.w === 0) current.copy(goal)
       else current.lerp(goal, k)

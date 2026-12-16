@@ -675,9 +675,12 @@ async function weekendTenChapters() {
   const list = page.locator('.chapters[data-video="9AmTzWOnS3U"]')
   await page.tap('#songs')
   assert.equal(await page.getAttribute('[data-group=stage]', 'aria-pressed'), 'true')
-  assert.deepEqual((await page.locator('.choice strong').allTextContents()).slice(-2), [
+  assert.deepEqual(await page.locator('.choice strong').allTextContents(), [
+    'Princess Viral',
     'YouTube Music Weekend 12.0',
     'YouTube Music Weekend 10.0',
+    '音ノ乃のの 3Dお披露目会',
+    'ののの音々ネ！',
   ])
   assert.equal(await list.locator('[data-chapter]').count(), 5)
   assert.equal(await list.locator('[aria-current=true]').getAttribute('data-chapter'), '0')
@@ -792,6 +795,27 @@ async function playlistDock() {
   await page.click('#songs')
   assert.equal(await page.isVisible('#panel'), false)
   assert.deepEqual(await frame.boundingBox(), before, 'closing restores the same player in place')
+  await page.close()
+}
+async function debutChapters() {
+  const page = await visit(390, 844, true, '#AMzDN9SFJvw?t=2013')
+  await mockPlayer(page, 0)
+  assert.equal(await page.textContent('#title'), 'Booo!')
+  assert.equal(await page.textContent('#duration'), '1:24:20')
+  await page.tap('#songs')
+  const list = page.locator('.chapters[data-video="AMzDN9SFJvw"]')
+  assert.equal(await list.locator('[data-chapter]').count(), 15)
+  assert.equal(await list.locator('[aria-current=true]').getAttribute('data-chapter'), '2013')
+  await list.locator('[data-chapter="3968"]').tap()
+  assert.equal(await page.evaluate(() => window.mockPlayer.seconds), 3968)
+  assert.equal(await page.textContent('#title'), 'スパークル')
+  await validate(page, 'debut chapter on phone')
+  await page.tap('#songs')
+  await page.locator('.choice').getByText('ののの音々ネ！', { exact: true }).tap()
+  await page.waitForFunction(() => window.loaded === 'SJ-MTir6zNU')
+  assert.equal(await page.textContent('#title'), 'ののの音々ネ！')
+  await page.evaluate(() => { window.mockPlayer.seconds = 112 })
+  await page.waitForFunction(() => document.querySelector('#spill').style.getPropertyValue('--side') === '#361584')
   await page.close()
 }
 async function newConcerts() {
@@ -1192,6 +1216,7 @@ try {
   await measuredTempo()
   await concertChapters()
   await weekendTenChapters()
+  await debutChapters()
   await newConcerts()
   const a = await visit(1360, 858)
   await checkActions(a)

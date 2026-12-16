@@ -26,6 +26,28 @@ export type Chapter = {
   program?: (typeof weekend | typeof weekendTen)[number]['program']
 }
 
+// 3D debut. Keep the short lead-ins to the live numbers, and mark the
+// interludes separately so the last song does not run through the Q&A.
+export const debutId = 'AMzDN9SFJvw'
+export const debutSingleId = 'SJ-MTir6zNU'
+export const debut = [
+  { start: 0, title: '待機', bpm: 84 },
+  { start: 105, title: '絶頂讃歌', bpm: 140 },
+  { start: 300, title: 'unravel', bpm: 135 },
+  { start: 564, title: 'MC・3Dお披露目', bpm: 84 },
+  { start: 845, title: 'MC・撮影会 ①', bpm: 84 },
+  { start: 1380, title: 'MC・撮影会 ②', bpm: 84 },
+  { start: 2013, title: 'Booo!', bpm: 110 },
+  { start: 2192, title: 'ソワレ', bpm: 176 },
+  { start: 2447, title: 'MC・マシュマロ読み', bpm: 84 },
+  { start: 3541, title: 'MC・みんなへの手紙', bpm: 84 },
+  { start: 3968, title: 'スパークル', bpm: 62 },
+  { start: 4380, title: 'MC・新曲発表', bpm: 84 },
+  { start: 4405, title: 'ののの音々ネ！', bpm: 137 },
+  { start: 4620, title: 'MC・新曲紹介', bpm: 84 },
+  { start: 4810, title: 'エンディング', bpm: 84 },
+] as const
+
 // Public setlists mark approximate song entries. Spoken introductions and
 // the title displayed by the broadcast may lead or trail a mark slightly.
 // Reuse known tempos, with a steady house beat for other requests.
@@ -38,6 +60,7 @@ function setlist(rows: [number, string][]): Chapter[] {
 const lists = new Map<string, readonly Chapter[]>([
   [weekendId, weekend],
   [weekendTenId, weekendTen],
+  [debutId, debut],
   [
     'N6iEdW5cpzk',
     setlist([

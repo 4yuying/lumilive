@@ -249,6 +249,8 @@ export async function personalPlaylist(visit, mockPlayer) {
   await mockPlayer(clipPage, 0)
   await clipPage.tap('#settings')
   await clipPage.uncheck('#enable-encore')
+  // Exercise immediate looping without the optional pause for the closing animation.
+  await clipPage.uncheck('#finale')
   await clipPage.tap('#close')
   await clipPage.tap('#playback')
   await clipPage.evaluate(() => (window.mockPlayer.seconds = 5.1))

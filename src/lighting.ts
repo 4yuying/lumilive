@@ -5,6 +5,7 @@ import { spotlights } from './spotlights'
 import { audienceLight, houseBeams, houseUniforms } from './house-beams'
 import { stageApron } from './apron'
 import type { ShowLights } from './cues'
+import type { DebutBackdrop } from './debut-lights'
 import { studioScenery, studioSpeaker, cabinetWidth, cabinetHeight, speakerFoot } from './studio'
 import { sessionStage } from './session-stage'
 import type { StudioTheme } from './player'
@@ -150,6 +151,56 @@ function wingTexture() {
   })
 }
 
+// The debut alternates between a dark LED wall and a quilted pastel set.
+// Draw neutral highlights so the four lamp banks can tint them independently.
+function debutWing(style: DebutBackdrop) {
+  return map(384, 992, (c) => {
+    const soft = style === 'pastel'
+    const wall = c.createLinearGradient(0, 0, 0, 992)
+    wall.addColorStop(0, soft ? '#f5efff' : '#060613')
+    wall.addColorStop(0.5, soft ? '#b6b4d1' : '#222246')
+    wall.addColorStop(1, soft ? '#968bb7' : '#040415')
+    c.fillStyle = wall
+    c.fillRect(0, 0, 384, 992)
+    if (soft) {
+      for (let row = 0; row <= 10; row++) {
+        for (let x = (row % 2) * 96; x <= 384; x += 192) {
+          const y = row * 100
+          const face = c.createLinearGradient(x, y - 100, x, y + 100)
+          face.addColorStop(0, '#ffffffad')
+          face.addColorStop(0.45, '#ffffff50')
+          face.addColorStop(1, '#28214547')
+          c.fillStyle = face
+          c.fill(new Path2D(`M${x} ${y - 98}l94 98 -94 98 -94 -98Z`))
+          c.fillStyle = '#ffffff'
+          c.beginPath()
+          c.arc(x, y - 100, 5, 0, Math.PI * 2)
+          c.fill()
+        }
+      }
+      return
+    }
+    c.shadowColor = '#969eff'
+    c.shadowBlur = 10
+    for (let y = 10; y < 992; y += 20) {
+      for (let x = 12; x < 384; x += 20) {
+        const peak = Math.pow(0.5 + 0.5 * Math.cos(y / 66 + x / 160), 6)
+        c.fillStyle = `rgba(223,231,255,${0.12 + 0.74 * peak})`
+        c.beginPath()
+        c.arc(x, y, 3 + 2 * peak, 0, 2 * Math.PI)
+        c.fill()
+      }
+    }
+    c.lineJoin = 'round'
+    for (const width of [16, 5]) {
+      c.strokeStyle = width === 5 ? '#ffffff' : '#adacff50'
+      c.lineWidth = width
+      c.shadowBlur = width * 2
+      c.stroke(new Path2D('M-12 375L118 505 248 375 118 245 -12 375 M136 487L258 609 380 487 258 365 136 487 M262 605L414 757 M215 158L256 199 297 158 256 117Z M67 704L118 755 169 704 118 653Z'))
+    }
+  })
+}
+
 // All lengths are metres. +Z faces the audience. The 16 x 9 screen spans y = 0..9.
 export function createStage(lights: ShowLights) {
   const venue = new T.Group()
@@ -242,6 +293,7 @@ export function createStage(lights: ShowLights) {
   }
   // Wing screens, outriggers, floor fixtures and suspended line arrays.
   const wing = wingTexture()
+  const debutWings = new Map<DebutBackdrop, T.CanvasTexture>()
   const screens = new T.MeshBasicMaterial({ map: wing })
   gradeStageMaterial(screens)
   for (const s of [-1, 1]) {
@@ -707,6 +759,9 @@ export function createStage(lights: ShowLights) {
     if (studio && !separate && !studioSet.children.length) buildStudio(theme === 'rose')
     studioSet.visible = studio && !separate
     root.visible = !studio
+    const style = lights.backdrop
+    if (style && !debutWings.has(style)) debutWings.set(style, debutWing(style))
+    screens.map = style ? debutWings.get(style)! : wing
     apron.mesh.visible = !terraces
     apron.studio.value = studio && theme !== 'night' ? 1 : 0
     apron.softenFloor.value = studio && softenFloor && !separate

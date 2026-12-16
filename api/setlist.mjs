@@ -6,6 +6,8 @@ const shows = new Set([
   '88dUBcRyO8w',
   'E_DAFCbFGzs',
   '9AmTzWOnS3U',
+  'AMzDN9SFJvw',
+  'SJ-MTir6zNU',
   'N6iEdW5cpzk',
   'tIBG9ymUNFU',
   'Gv52cL0bmTk',

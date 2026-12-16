@@ -1,7 +1,9 @@
 /// <reference types="youtube" />
 
 import { t, locale } from './i18n'
-import { chapterAt, weekend, weekendId, weekendTen, weekendTenId, linkStart, type Chapter } from './setlist'
+import {
+  chapterAt, debut, debutId, debutSingleId, weekend, weekendId, weekendTen, weekendTenId, linkStart, type Chapter,
+} from './setlist'
 import { configure, showOptions, songHash, type ShowOptions } from './show-options'
 
 export type Show = 'studio' | 'blue' | 'red'
@@ -49,6 +51,24 @@ export const songs: Song[] = [
     start: 0,
     show: 'red',
     bpm: weekendTen[0].bpm,
+  },
+  {
+    title: '音ノ乃のの 3Dお披露目会',
+    label: '絶頂讃歌 · 1:24:20',
+    id: debutId,
+    duration: 5060,
+    start: 0,
+    show: 'blue',
+    bpm: debut[0].bpm,
+  },
+  {
+    title: 'ののの音々ネ！',
+    label: '3Dお披露目会 · LIVE ver.',
+    id: debutSingleId,
+    duration: 208.421,
+    start: 0,
+    show: 'blue',
+    bpm: 137,
   },
   {
     title: '70万人耐久',

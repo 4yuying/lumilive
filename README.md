@@ -25,6 +25,8 @@ npm run dev
   - 7:49　あいつら全員同窓会
   - 12:05　ロクデナシテンシ
   - 15:04　HYPE SEEKER
+- [音ノ乃のの 3Dお披露目会](https://www.youtube.com/watch?v=AMzDN9SFJvw) 分成 15 段，包含 6 首歌、談話、拍照和片尾。切點參考[觀眾整理的時間軸](https://www.youtube.com/watch?v=AMzDN9SFJvw&lc=Ugzz2Nmdl9XfDFfFtm94AaABAg)和原片轉場。網址加上 `#AMzDN9SFJvw?t=2013` 可直接從 33:33 的〈Booo!〉開始。
+- [ののの音々ネ！ LIVE 版](https://www.youtube.com/watch?v=SJ-MTir6zNU) 可單獨播放。兩支影片的側幕和燈色都會跟著播放進度切換。未開啟分頁取色時，場館依原片主要轉場的時間點調整左側、右側、頂燈與舞台前緣的顏色。
 - 橫式歌回有 [70万人耐久](https://www.youtube.com/watch?v=tIBG9ymUNFU&t=3908s)、[音ずれの訪れですか？](https://www.youtube.com/watch?v=i9igSuaWcE4)、[音ズレの訪れ](https://www.youtube.com/watch?v=Gv52cL0bmTk)、[3D で 歌 う](https://www.youtube.com/watch?v=2nFCvxTjr-Q) 和 [残響散歌選段](https://www.youtube.com/watch?v=qKUB-P6qfAU&t=358s)。直式歌回另有 [今宵歌い狂う](https://www.youtube.com/watch?v=N6iEdW5cpzk&t=5992s)。內建時間表位於 `src/setlist.ts`，部分歌回含口白，時間為近似值。其他影片可貼上觀眾整理的時間軸分段。
 - 歌單的「點歌歌回」或網址結尾 `#DD882w-CWFI` 可開啟[直式歌回](https://www.youtube.com/live/DD882w-CWFI)。直式和橫式歌回共用同一座舞台。直式畫面以播放區中央為基準，藍紫與玫瑰歌回各有兩對音箱，依螢幕和操作區寬度等比排列，兩側光暈與柔焦只作用在網站繪製的舞台上。原片邊界外的內容無法還原，人物移動或切換鏡頭時仍可能出現接縫。
 - 點播放列的「歌單」，歌單會往上展開並標出目前的分段。放在播放區旁時，歌單只會長到內容所需的高度。再點「歌單」、按關閉或按 Esc 即可收起。手機螢幕較小時，展開歌單會暫時收起應援鍵和視角選單，仍可播放、暫停和拖曳進度。旋轉螢幕會調整場地，沿用同一個播放器。
