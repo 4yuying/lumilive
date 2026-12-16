@@ -202,7 +202,7 @@ export class StagePlayer {
   state: 'loading' | 'paused' | 'playing' | 'buffering' | 'blocked' | 'ended' | 'error' = 'loading'
   private minimalPreference?: boolean
   get minimal() {
-    return this.minimalPreference ?? !this.song.chat
+    return this.minimalPreference ?? !(this.song.linked && this.song.chat)
   }
   private player?: YT.Player
   private ready = false
