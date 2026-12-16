@@ -108,10 +108,7 @@ async function quietPhone() {
   await page.touchscreen.tap(8, 535)
   await page.waitForSelector('header:visible')
   assert.equal(await page.isVisible('#show'), false)
-  await page.tap('[data-kind=star]')
-  await page.locator('[data-kind=star].flash').waitFor({ state: 'detached' })
-  assert.equal(await page.locator('#fx .pop').count(), 0, 'no floating stickers on the 3D star wave')
-  await page.tap('[data-kind=wave]')
+  await checkCrowdSignals(page, true)
   await page.waitForSelector('#penlight:visible')
   await page.setViewportSize({ width: 844, height: 390 })
   await page.waitForFunction(() => {
@@ -591,26 +588,74 @@ async function join(page, name, color) {
   await page.locator('#login.joined').waitFor()
   assert.equal(await page.textContent('#login'), name)
 }
+async function checkCrowdSignals(page, touch = false) {
+  await observeStage(page)
+  // Finish with the first-person wave for the phone rotation check.
+  for (const [shortcut, kind] of [
+    ['3', 'clap'],
+    ['2', 'heart'],
+    ['4', 'star'],
+    ['1', 'wave'],
+  ]) {
+    if (touch) await page.tap(`[data-kind="${kind}"]`)
+    else await page.keyboard.press(shortcut)
+    await page.waitForFunction((key) => {
+      const { lights, crowd } = window.studioView
+      if (key === 'wave') return lights.reactions.x > 0 && lights.reactions.x < 1
+      if (!crowd.root.getObjectByName('audience-lights')?.visible) return false
+      if (key === 'star') return lights.burstAge > 0 && lights.burstAge < 2.3
+      if (key === 'heart') return lights.reactions.y > 0 && lights.reactions.y < 1
+      return lights.handClap.x > 0 && lights.handClap.y > 0
+    }, kind)
+    assert.equal(await page.locator('#fx > *').count(), 0, kind + ' stays in the audience')
+  }
+}
 async function checkActions(page) {
-  // Count local effects independently of the server. Long presses must
-  // stop on release and cancellation, with no extra click on pointerup.
-  const claps = page.locator('[data-kind=clap]')
+  await checkCrowdSignals(page)
   await page.evaluate(() => {
-    window.claps = 0
-    const effects = document.querySelector('#fx')
-    window.actions = new MutationObserver((changes) => {
-      for (const change of changes)
-        for (const node of change.addedNodes) if (node.classList?.contains('spark')) window.claps++
-    })
-    window.actions.observe(effects, { childList: true })
+    for (let i = 0; i < 12; i++) document.querySelector('[data-kind=heart]').click()
   })
-  const count = () => page.evaluate(() => window.claps)
+  assert.equal(await page.locator('#fx > *').count(), 0, 'rapid taps do not add overlays')
+  // Count actual crowd triggers, independent of local button animations and
+  // network throttling. Leave the real light and crowd updates running.
+  await page.evaluate(() => {
+    const { lights } = window.studioView
+    const react = lights.react
+    window.cheerCalls = []
+    lights.react = function (kind) {
+      window.cheerCalls.push(kind)
+      react.call(this, kind)
+    }
+  })
+  const count = () => page.evaluate(() => window.cheerCalls.length)
+  await page.click('#settings')
+  await page.check('#reduce')
+  await page.click('#close')
+  await page.waitForFunction(() => {
+    const { lights, crowd } = window.studioView
+    return (
+      lights.reactions.x === 3 &&
+      lights.reactions.y === 0 &&
+      lights.reactions.z === 0 &&
+      lights.burstAge === Infinity &&
+      lights.handClap.lengthSq() === 0 &&
+      !crowd.root.getObjectByName('audience-lights').visible
+    )
+  })
+  for (const key of ['1', '2', '3', '4']) await page.keyboard.press(key)
+  assert.equal(await count(), 0, 'reduced motion prevents new crowd effects')
+  assert.equal(await page.locator('#fx > *').count(), 0)
+  await page.click('#settings')
+  await page.uncheck('#reduce')
+  await page.click('#close')
+
+  // A long press stops on release, without an extra click on pointerup.
+  const claps = page.locator('[data-kind=clap]')
   await claps.click()
-  const once = await count()
-  assert.ok(once > 0)
+  assert.equal(await count(), 1)
   await claps.hover()
   await page.mouse.down()
-  await page.waitForFunction((n) => window.claps >= n * 3, once)
+  await page.waitForFunction(() => window.cheerCalls.length >= 3)
   const beforeRelease = await count()
   await page.mouse.up()
   await page.waitForTimeout(800)
@@ -625,7 +670,13 @@ async function checkActions(page) {
   await page.keyboard.press('Escape')
   await page.keyboard.up('3')
   assert.ok(!(await claps.evaluate((b) => b.classList.contains('holding'))))
-  await page.evaluate(() => window.actions.disconnect())
+  assert.ok(await page.evaluate(() => window.cheerCalls.every((kind) => kind === 'clap')))
+  await page.evaluate(() => {
+    delete window.studioView.lights.react
+    delete window.cheerCalls
+  })
+  await page.waitForFunction(() => window.studioView.lights.handClap.lengthSq() === 0)
+  assert.equal(await page.locator('#fx > *').count(), 0)
 }
 async function validate(page, label) {
   const issues = await page.evaluate(() => {
@@ -746,8 +797,10 @@ try {
   await b.click('#close')
   await a.click('[data-kind=heart]')
   await b.locator('.tag').filter({ hasText: 'Nova · 愛心' }).waitFor()
+  assert.equal(await b.locator('#fx > :not(.tag)').count(), 0)
   await b.tap('[data-kind=clap]')
   await a.locator('.tag').filter({ hasText: '海星 · 拍手' }).waitFor()
+  assert.equal(await a.locator('#fx > :not(.tag)').count(), 0)
   await a.keyboard.press('h')
   await a.click('#show')
   await a.click('#settings')

@@ -147,11 +147,13 @@ export class Venue {
 
   private resize = () => {
     const resized = this.sizeBuffer()
+    const { videoWidth, videoHeight } = this
     this.project(1)
     // ResizeObserver runs after animation callbacks, just before paint.
     // Refit the cabinets and redraw the cleared canvas with the new player
     // bounds now, without advancing playback or the beat a second time.
-    if (resized && this.last && !document.hidden) this.draw(performance.now())
+    const refit = resized || videoWidth !== this.videoWidth || videoHeight !== this.videoHeight
+    if (refit && this.last && !document.hidden) this.draw(performance.now())
   }
 
   // Off-axis perspective. Render the room from the viewer's head, with the
@@ -190,9 +192,13 @@ export class Venue {
     const stretch = height / (9 * scale)
     this.stage.root.scale.y = stretch
     this.crowd.sideSeating = !!sideControls
-    const mobile = narrow ? Math.max(0, h / w - 1) : 0
+    // The tall player leaves only a narrow band above the two rows of
+    // controls. Keep the cheering hands in it even from the wide camera.
+    const tallPlayer = portrait && narrow && w < 690
+    const mobile = narrow && !tallPlayer ? Math.max(0, h / w - 1) : 0
     // Keep the deck under the performer, including on a landscape phone.
-    const riser = sideControls ? 0.58 : pov ? (this.player.song.show === 'studio' ? 0.24 : 0.54) : 0
+    const seatLift = this.player.song.show === 'studio' ? 0.24 : 0.54
+    const riser = sideControls ? 0.58 : tallPlayer ? (pov ? 0.44 : 0.93) : pov ? seatLift : 0
     this.crowd.root.position.y = -0.25 + riser
     if (pov) {
       eye.set(

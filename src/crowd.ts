@@ -165,6 +165,8 @@ const pose = /* glsl */ `
   uniform vec4 sticks;
   uniform float movement;
   uniform float applause;
+  uniform vec2 handClap;
+  uniform float starAge;
   uniform float subjective;
   uniform float energy;
   uniform float level;
@@ -178,7 +180,11 @@ const pose = /* glsl */ `
   varying vec3 lightTint;
 
   #ifdef BLOOM
-    uniform float starAge;
+    #ifdef AUDIENCE_LIGHT
+      uniform float clapAge;
+      varying vec2 lightUV;
+      varying vec3 motif;
+    #endif
     varying vec2 glow;
     varying float halfLength;
     varying float sparkle;
@@ -192,6 +198,7 @@ const pose = /* glsl */ `
     varying vec3 localPoint;
     varying float seed;
     varying float reflected;
+    varying float palmLight;
   #endif
 
   mat2 rot(float a) {
@@ -207,6 +214,27 @@ const pose = /* glsl */ `
     #endif
     float age = seconds - action.x;
     float cheer = (1.-smoothstep(.25, 1.75, age)) * step(0., age);
+    // A section of the house joins a tap, including the member who clapped.
+    // Keep the other lights up until the full end-of-song ovation.
+    float clapper = max(step(.54,r),step(.01,cheer)*(1.-step(.5,abs(action.y-2.))));
+    float palms = max(applause,clapper*smoothstep(0.,1.,handClap.x));
+    #ifdef AUDIENCE_LIGHT
+      // Each seat keeps the same role throughout a burst. Skip unused
+      // billboards before calculating the shoulder and wrist transforms.
+      bool contact = clapper>.5 && clapAge<.59 && s>.35;
+      bool heart = reactions.y>0. && s>.84;
+      bool starlit = starAge<2.3 && s<=.84 && r>.52 && palms<.5;
+      if (!contact && !heart && !starlit) {
+        gl_Position = vec4(2.,2.,2.,1.);
+        return;
+      }
+    #endif
+    #ifdef SECOND
+      if (palms<=0.) {
+        gl_Position = vec4(2.,2.,2.,1.);
+        return;
+      }
+    #endif
     // Light travels from the stage towards the back of the room over four
     // beats. Neighbouring rows raise their arms together with individual lag.
     float delay = .43*seat.z + .18*abs(seat.x);
@@ -217,8 +245,23 @@ const pose = /* glsl */ `
     float lag = (.045 + .007*seat.z + .065*s + .027*sin(seat.x*.55)) * (1.-.53*follow.x);
     float phase = beat*3.14159 - lag;
     float pulse = cos(phase*2.);
-    float ripple = 1.-smoothstep(.04,.29,abs(reactions.x-.055*abs(cameraPosition.z-seat.z)-.016*abs(seat.x)));
-    float lift = (.095*ripple + .075*reactions.z)*(1.-.32*calm);
+    // Measure travel through the visible rows, from the viewer to the
+    // first row at z=5.33, so the wave reaches the stage from every seat.
+    float rowDepth = clamp((cameraPosition.z-seat.z)/max(5.,cameraPosition.z-5.33),0.,1.);
+    float flank = min(1.,abs(seat.x-cameraPosition.x)*.095);
+    float ripple = 0.;
+    float blush = 0.;
+    if (reactions.x<1.24) {
+      float t = reactions.x - (.59*rowDepth+.14*flank+.025*r);
+      ripple = smoothstep(0.,.19,t)*(1.-smoothstep(.22,.48,t));
+    }
+    if (reactions.y>0.) {
+      // Two soft pulses expand from the centre aisle to the wings.
+      float t = (1.-reactions.y)*1.6 - (.27*rowDepth+.37*flank+.065*r);
+      blush = .85*smoothstep(0.,.13,t)*(1.-smoothstep(.13,.44,t))
+            + smoothstep(.29,.48,t)*(1.-smoothstep(.48,.87,t));
+    }
+    float lift = (.225*ripple + .035*blush + .061*reactions.z)*(1.-.26*calm);
     float bounce = movement * (.017*pulse + (.026+.025*energy)*crest + .05*follow.y + .055*cheer + lift);
     vec3 origin = seat.xyz + vec3(-(.025+.018*r)*cos(phase)*movement, bounce, 0.);
     // On short, wide displays the stage reaches the bottom edge. Bank the
@@ -237,15 +280,22 @@ const pose = /* glsl */ `
     // reflection from the front deck. Personal colours stay independent.
     vec2 bank = vec2(seat.x, 2.2 + smoothstep(0., 6., abs(seat.x)) * 2.);
     vec3 tint = stick.w>1. ? stick.rgb : max(vec3(0.),rigLight(stick.rgb,grade*stick.rgb,bank));
-    if(stick.w<=1.) tint=mix(tint,vec3(1.,.34,.68),.57*reactions.y*(.6+.4*front));
+    // Lower the surrounding lights during the star wave but respect a
+    // fan's own colour and any palette selected for the whole show.
+    if(stick.w<=1. && starAge<2.1) {
+      float night=smoothstep(0.,.19,starAge)*(1.-smoothstep(1.14,2.1,starAge));
+      tint=mix(tint,vec3(.28,.15,.78),.62*night);
+    }
+    if(stick.w<=1.) tint=mix(tint,vec3(1.,.105,.39),.87*blush);
+    if(stick.w<=1.) tint=mix(tint,vec3(.14,.77,1.),.82*ripple);
     if(sticks.w>.5) tint=sticks.w>1.5 ? mix(vec3(.20,.55,1.),vec3(.68,.35,1.),s) : sticks.rgb;
-    float lamp = 1.-smoothstep(.0,.8,applause);
+    float lamp = 1.-smoothstep(.0,.8,palms);
     lightTint = tint * (stick.w*brightness + .41*cheer)*lamp;
 
     #ifdef ARM
       // Compensate for the mirrored arm mesh so both hands swing in
       // the same world direction. Vary reach and grip, never tempo.
-      float sway = side*cos(phase)*(.85+.15*s)*(1.-.22*calm);
+      float sway = side*cos(phase)*(.85+.15*s)*(1.-.22*calm)*(1.-.7*ripple);
       float lean = sin(phase+.06*s);
       float accent = cheer * movement * sin(beat*6.283 + action.y*1.57);
       float raised = (1.-cheer*movement*.78) * (.53 - .09*pulse + .61*pow(r,4.) - .16*crest - .14*hit - lift*1.6);
@@ -274,6 +324,9 @@ const pose = /* glsl */ `
         tilt = vec3(-.18 - reach*1.65 - .35*raised, -.14 - .47*raised-.24*reach, -.13 - .31*raised);
         swing.z = .05+sway*(.34+.17*s)+.075*side*lean+accent*.24;
       }
+      // Fan out from the viewer at the crest, then rejoin the current beat.
+      float fan = side*ripple*(1.-.25*calm)*clamp((seat.x-cameraPosition.x)*.55,-1.,1.);
+      swing.yz -= vec2(.16,.33)*fan;
       #ifdef SECOND
         swing = vec3(-.04,.06,0.);
         tilt = vec3(-2.97,-.36,-.22);
@@ -281,14 +334,15 @@ const pose = /* glsl */ `
         lightTint = vec3(0.);
       #endif
       float gap = 0.;
-      if (applause > 0.) {
+      if (palms > 0.) {
         // A shared tempo for each pair of hands, with a brief pause on
         // contact. Leave just enough room on each side for the open palms.
-        gap = max(0., 1.09*abs(sin(seconds*(7.8+2.6*s)+r*6.283))-.09);
+        gap = 1.-smoothstep(.09*s,.87+.09*s,handClap.y);
+        if (applause>0.) gap = mix(gap,max(0.,1.09*abs(sin(seconds*(7.8+2.6*s)+r*6.283))-.09),applause);
         float reach = .0395 + (.13+.05*r)*gap;
         float elbowX = base.x + .4*sin(.065);
-        swing = mix(swing,vec3(-.065,asin((elbowX-reach)/.4),.052-.19*gap),applause);
-        tilt = mix(tilt,vec3(-.72-.42*r-.08*gap,-.10,-.14-.11*s),applause);
+        swing = mix(swing,vec3(-.065,asin((elbowX-reach)/.4),.052-.19*gap),palms);
+        tilt = mix(tilt,vec3(-.72-.42*r-.08*gap,-.10,-.14-.11*s),palms);
       }
       mat2 shoulder = rot(swing.x), elbow = rot(swing.y), wrist = rot(swing.z);
       mat2 bend = rot(tilt.x), fore = rot(tilt.y), pitch = rot(tilt.z);
@@ -306,6 +360,7 @@ const pose = /* glsl */ `
         glow = position.xy * vec2(.30, halfLength+.30);
         p = base + upper + lower + v*(.1+(.1+halfLength)*lamp);
       #else
+        palmLight = palms*(1.+.58*(1.-gap)*(1.-applause));
         if (position.y < .4) {
           p.xy = shoulder*p.xy;
           p.yz = bend*p.yz;
@@ -325,12 +380,12 @@ const pose = /* glsl */ `
             if (position.y >= 1.) p.y = .20 + (position.y-1.)*len/.616;
             p = mix(vec3(0.,.1,0.),p,lamp);
           } else if (part>1.3) {
-            p = mix(vec3(0.,.09,0.),p,applause);
+            p = mix(vec3(0.,.09,0.),p,palms);
             p.x += (.14*gap)*p.z;
-          } else if (applause>0.) {
+          } else if (palms>0.) {
             // The thumb opens out behind the palm as the fingers unfold.
-            if (part>1.1) p += vec3(.022,.016,.063)*applause;
-            float thickness = 1.-.385*applause;
+            if (part>1.1) p += vec3(.022,.016,.063)*palms;
+            float thickness = 1.-.385*palms;
             p.x *= thickness;
             n.x /= thickness;
           }
@@ -376,6 +431,10 @@ const pose = /* glsl */ `
           n = turn*n;
         }
       }
+      #ifdef AUDIENCE_LIGHT
+        // Centre the spark between the palms before the seat turns to face the stage.
+        if (contact) p.x = 0.;
+      #endif
       p.x *= side;
       n.x *= side;
       v.x *= side;
@@ -401,15 +460,49 @@ const pose = /* glsl */ `
     n.xz = yaw * n.xz;
     p = origin + p*seat.w;
 
-    #ifdef BLOOM
+    #ifdef AUDIENCE_LIGHT
+      // Use the same transformed wrist as the solid arm. Lights live in
+      // the seating geometry and can be occluded by nearer spectators.
+      float distanceZ = max(.1,cameraPosition.z-p.z-modelMatrix[3].z);
+      float size;
+      if (contact) {
+        float t = (clapAge-.14-.045*s)/.40;
+        motif = vec3(t,1.,r);
+        size = .255;
+        p.y += .10;
+      } else if (heart) {
+        float t = ((1.-reactions.y)*1.6 - (.24*rowDepth+.21*flank+.30*r))/.84;
+        motif = vec3(t,0.,r);
+        size = (.145+.084*r)*smoothstep(0.,.21,t)*(1.+.085*sin(17.*t));
+        // Soft pink light rises out of each little group of fans.
+        p = mix(origin,p,.43);
+        p.y += .04 + .48*t;
+        p.x += side*.13*sin(t*3.14);
+      } else {
+        float t = (starAge-(.82*rowDepth+.48*s+.21*flank))/.81;
+        motif = vec3(t,2.,r);
+        size = (.16+.13*s)*(.45+.55*sin(3.14159*clamp(t,0.,1.)));
+        p = mix(origin,p,.69+.28*s);
+        p.y += .24*t;
+        p.x += side*.065;
+      }
+      if (motif.x<=0. || motif.x>=1.) {
+        gl_Position = vec4(2.,2.,2.,1.);
+        return;
+      }
+      lightUV = position.xy;
+      p.xy += lightUV * min(size,distanceZ*.042);
+      p.z += .19;
+    #elif defined(BLOOM)
       vec3 eye = normalize(cameraPosition-p-modelMatrix[3].xyz);
       vec3 across = normalize(cross(v,eye));
       // Keep the bloom just in front of the tube at every spectator scale.
       p += seat.w*lamp*(glow.x*across + glow.y*v + eye*(${tubeRadius}+.003));
       // A star travels from the nearest rows towards the stage. Use the
       // same tip, direction and depth test as the real moving penlight.
-      float local = starAge - (.084*abs(cameraPosition.z-seat.z)+.8*r+.035*abs(seat.x));
-      sparkle = smoothstep(0.,.28,local)*(1.-smoothstep(.28,.98,local))*step(.61,s);
+      float local = starAge - (.9*rowDepth+.41*r+.26*flank);
+      sparkle = smoothstep(0.,.13,local)*(1.-smoothstep(.18,.76,local))
+              * smoothstep(.36,.69,s)*(1.-.23*calm);
     #else
       surface = part;
       seed = s;
@@ -425,7 +518,8 @@ const pose = /* glsl */ `
 const shade = /* glsl */ `
   uniform mat3 grade;
   uniform float calm;
-  uniform float applause;
+  uniform vec2 handClap;
+  varying float palmLight;
   varying vec3 lightTint;
   varying float surface;
   varying vec3 normalOut;
@@ -456,7 +550,8 @@ const shade = /* glsl */ `
         #ifdef ARM
           color += lightTint*.32*smoothstep(.76,.987,localPoint.y);
           // A soft stage rim keeps the palms readable once the lamps go out.
-          color += (wash + vec3(.26,.14,.12)) * applause * smoothstep(.39,.87,localPoint.y)
+          vec3 warm = vec3(.26,.14,.12) + vec3(.84,.32,.065)*handClap.x;
+          color += (wash + warm) * palmLight * smoothstep(.39,.87,localPoint.y)
                    * (.098 + .26*rim + .13*beam);
         #endif
       } else if (surface<2.5) {
@@ -492,12 +587,58 @@ const bloom = /* glsl */ `
     float core = 1.-smoothstep(.40*tube-f,.64*tube+f,d);
     vec3 tint = (lightTint*halo + vec3(.22,.24,.29)*core)*(1.-.25*calm);
     if(sparkle>0.){
-      vec2 rays=abs(glow-vec2(0.,halfLength-.014));
+      // Turn the four diffraction rays slightly off the tube axis.
+      vec2 rays=abs(mat2(.94,.342,-.342,.94)*(glow-vec2(0.,halfLength-.014)));
+      // Cap the bloom on sticks only an arm's length from the camera.
+      rays*=1.+1.1*smoothstep(.16,.55,gl_FragCoord.w);
       float radius=length(rays);
-      float star=exp(-rays.x*rays.y*810.-radius*9.)*(1.-smoothstep(.15,.29,radius));
-      tint+=(lightTint*.61+vec3(.8,.85,1.))*star*sparkle;
+      float star=exp(-rays.x*rays.y*425.-radius*4.)*(1.-smoothstep(.20,.29,radius));
+      tint+=(vec3(1.36,1.28,1.62)*star + lightTint*.52*exp(-radius*12.))*sparkle;
     }
     gl_FragColor = sRGBTransferEOTF(vec4(tint,min(1.,halo+core)));
+    #include <colorspace_fragment>
+  }
+`
+
+// Project reactions at the fans' hands, independent of the controls.
+const audienceLights = /* glsl */ `
+  varying vec2 lightUV;
+  varying vec3 motif;
+  void main() {
+    float t=motif.x;
+    vec2 q=lightUV;
+    float fade=1.-smoothstep(.59,1.,t);
+    vec3 rgb;
+    float alpha;
+    if(motif.y>1.5) {
+      // A four-point glint catches the light as the wrist turns.
+      float a=.44*(t+motif.z-1.);
+      vec2 ray=abs(mat2(cos(a),sin(a),-sin(a),cos(a))*q);
+      float radius=length(ray);
+      float light=exp(-ray.x*ray.y*36.-radius*1.5)*(1.-smoothstep(.54,.98,radius));
+      rgb=mix(vec3(1.,.62,.26),vec3(1.,1.,.99),smoothstep(.04,.39,light));
+      alpha=(light*1.8+.32*exp(-radius*radius*4.))*smoothstep(0.,.24,t)*(1.-smoothstep(.31,1.,t));
+    } else if(motif.y>.5) {
+      // Small rays fan out and fall away above the point of contact.
+      q.y += .18 + t*t*.44;
+      float radius=length(q);
+      float angle=atan(q.x,q.y);
+      float spoke=cos(12.*angle+motif.z*3.);
+      float ring=radius-.11-.85*t;
+      float rays=smoothstep(.66,.97,spoke)*exp(-ring*ring*87.)
+                *(1.-smoothstep(1.21,1.74,abs(angle)));
+      float flash=exp(-radius*radius*6.-4.*t);
+      rgb=mix(vec3(1.,.51,.13),vec3(1.,.98,.73),rays+flash);
+      alpha=(rays+flash)*fade;
+    } else {
+      q.y+=.16-.58*sqrt(abs(q.x));
+      float d=length(q)-.54;
+      float w=max(fwidth(d),.048);
+      float rim=1.-smoothstep(.02,.065+w,abs(d));
+      rgb=mix(vec3(1.,.12,.44),vec3(1.,.93,.98),rim);
+      alpha=(.56*(1.-smoothstep(-w,w,d))+.8*rim+.52*exp(-abs(d)*8.))*fade*smoothstep(0.,.16,t);
+    }
+    gl_FragColor=sRGBTransferEOTF(vec4(rgb,clamp(alpha,0.,1.)));
     #include <colorspace_fragment>
   }
 `
@@ -512,6 +653,8 @@ export function createCrowd(house: ReturnType<typeof houseBeams>) {
     beat: { value: 0 },
     movement: { value: 1 },
     applause: { value: 0 },
+    handClap: { value: new THREE.Vector2() },
+    clapAge: { value: 1 },
     sticks: { value: new THREE.Vector4(0, 0, 0, 0) },
     subjective: { value: 0 },
     energy: { value: 0 },
@@ -571,9 +714,10 @@ export function createCrowd(house: ReturnType<typeof houseBeams>) {
   }
   const passes: THREE.InstancedBufferGeometry[] = []
 
-  function batch(source: THREE.BufferGeometry, pass: 'body' | 'arm' | 'second' | 'halo') {
+  function batch(source: THREE.BufferGeometry, pass: 'body' | 'arm' | 'second' | 'halo' | 'lights') {
     const arm = pass !== 'body'
     const halo = pass === 'halo'
+    const lights = pass === 'lights'
     const geo = new THREE.InstancedBufferGeometry()
     passes.push(geo)
     geo.index = source.index
@@ -582,18 +726,23 @@ export function createCrowd(house: ReturnType<typeof houseBeams>) {
     const mat = new THREE.ShaderMaterial({
       uniforms,
       vertexShader: pose,
-      fragmentShader: halo ? bloom : shade,
-      defines: { ...(arm && { ARM: 1 }), ...(halo && { BLOOM: 1 }), ...(pass === 'second' && { SECOND: 1 }) },
+      fragmentShader: lights ? audienceLights : halo ? bloom : shade,
+      defines: {
+        ...(arm && { ARM: 1 }),
+        ...((halo || lights) && { BLOOM: 1 }),
+        ...(lights && { AUDIENCE_LIGHT: 1 }),
+        ...(pass === 'second' && { SECOND: 1 }),
+      },
       side: arm ? THREE.DoubleSide : THREE.FrontSide,
-      transparent: halo,
-      depthWrite: !halo,
+      transparent: halo || lights,
+      depthWrite: !(halo || lights),
+      forceSinglePass: halo || lights,
       ...(halo && {
         blending: THREE.CustomBlending,
         blendSrc: THREE.OneFactor,
         blendDst: THREE.OneFactor,
         blendSrcAlpha: THREE.OneFactor,
         blendDstAlpha: THREE.OneMinusSrcAlphaFactor,
-        forceSinglePass: true,
       }),
     })
     const mesh = new THREE.Mesh(geo, mat)
@@ -607,6 +756,9 @@ export function createCrowd(house: ReturnType<typeof houseBeams>) {
   const secondArm = batch(arm, 'second')
   secondArm.visible = false
   const glow = batch(new THREE.PlaneGeometry(2, 2), 'halo')
+  const flashes = batch(new THREE.PlaneGeometry(2, 2), 'lights')
+  flashes.name = 'audience-lights'
+  flashes.renderOrder = 1
 
   const frustum = new THREE.Frustum()
   const projection = new THREE.Matrix4()
@@ -698,7 +850,10 @@ export function createCrowd(house: ReturnType<typeof houseBeams>) {
       uniforms.beat.value = cue.y
       uniforms.movement.value = reduced ? 0 : 1
       uniforms.applause.value = reduced ? 0 : lights.applause
-      secondArm.visible = uniforms.applause.value > 0
+      uniforms.handClap.value.copy(lights.handClap)
+      uniforms.clapAge.value = Math.min(1, lights.clapAge)
+      flashes.visible = !reduced && (lights.reactions.y > 0 || lights.clapAge < 0.59 || lights.burstAge < 2.3)
+      secondArm.visible = uniforms.applause.value > 0 || uniforms.handClap.value.x > 0
       firstArm.geometry.setDrawRange(0, secondArm.visible ? Infinity : arm.drawRange.count)
       glow.visible = uniforms.applause.value < 0.8
       updateVisible(camera)

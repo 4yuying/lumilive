@@ -1,7 +1,7 @@
 import type { Song, StagePlayer } from './player'
 import type { Cheer } from './room'
 import type { Reading } from './light-sensor'
-import { Matrix3, Vector2, Vector3, Vector4 } from 'three'
+import { MathUtils, Matrix3, Vector2, Vector3, Vector4 } from 'three'
 import { stickColors } from './penlight-colors.ts'
 
 export type Mood = 'auto' | 'violet' | 'ice' | 'pink' | 'red' | 'gold' | 'white'
@@ -304,6 +304,9 @@ export class ShowLights {
   readonly sync = new Vector2()
   // Wave travel time, rose wash and clap lift. Shared by all crowd passes.
   readonly reactions = new Vector3(3, 0, 0)
+  // Raised hands and palm contact. A tap must finish even with playback paused.
+  readonly handClap = new Vector2()
+  clapAge = Infinity
   private song?: Song
   get stickColor() {
     return this.song?.sticks
@@ -327,9 +330,13 @@ export class ShowLights {
   react(kind: Cheer) {
     this.cheer = 1
     if (kind === 'star' && this.burstAge > 1.6) this.burstAge = 0
-    if (kind === 'wave' && this.reactions.x > 0.85) this.reactions.x = 0
-    if (kind === 'heart') this.reactions.y = 1
-    if (kind === 'clap') this.reactions.z = 1
+    if (kind === 'wave' && this.reactions.x > 1.05) this.reactions.x = 0
+    if (kind === 'heart' && this.reactions.y === 0) this.reactions.y = 1
+    if (kind === 'clap') {
+      this.reactions.z = 1
+      // Even with several fans tapping together, let the palms open again.
+      if (this.clapAge >= 0.4) this.clapAge = 0.11 * this.handClap.x
+    }
   }
 
   update(
@@ -360,6 +367,18 @@ export class ShowLights {
       this.applauseAge = Infinity
     }
     const changed = this.song !== song
+    if (changed || reduced) {
+      this.handClap.set(0, 0)
+      this.clapAge = Infinity
+    } else if (this.clapAge < 0.9) {
+      // Lift first, make contact, then separate before lowering. Each beat
+      // of a hold reuses the same raised arms, without another wind-up.
+      this.clapAge += dt
+      const close = this.clapAge > 0.1 && this.clapAge < 0.26
+      const raised = 1 - MathUtils.smoothstep(this.clapAge, 0.64, 0.9)
+      this.handClap.x = Math.min(raised, this.handClap.x + dt * 6.5)
+      this.handClap.y = MathUtils.clamp(this.handClap.y + dt * (close ? 12 : -6), 0, 1)
+    }
     if (changed) {
       this.song = song
       const rgb = parseInt(song.sticks?.slice(1) ?? '0', 16)
@@ -436,7 +455,7 @@ export class ShowLights {
     }
     this.burstAge += dt
     this.reactions.x = Math.min(3, this.reactions.x + dt)
-    this.reactions.y = Math.max(0, this.reactions.y - dt * 0.9)
+    this.reactions.y = Math.max(0, this.reactions.y - dt / 1.6)
     this.reactions.z = Math.max(0, this.reactions.z - dt * 4.2)
     const swell = (0.5 - 0.5 * Math.cos((this.houseBeat * Math.PI) / 8)) ** 3
     const energy =

@@ -148,6 +148,50 @@ test('wave, heart and clap have distinct envelopes and stop on reduced motion or
   assert.deepEqual(lights.reactions.toArray(), [3, 0, 0])
 })
 
+test('hand claps make contact, repeat while raised, and finish even with the song paused', () => {
+  for (const dt of [1 / 120, 1 / 60, 1 / 24, 0.12]) {
+    const lights = new ShowLights()
+    const player = { song: { show: 'blue' }, lightingTime: 12 }
+    const frame = (reduced = false) => lights.update(player, 0, dt, false, { ...settings, reduced })
+    frame()
+    for (let beat = 0; beat < 3; beat++) {
+      lights.react('clap')
+      let contact = 0
+      for (let elapsed = 0; elapsed < 0.44; elapsed += dt) {
+        frame()
+        contact = Math.max(contact, lights.handClap.y)
+      }
+      assert.ok(contact > 0.9)
+      assert.ok(lights.handClap.x > 0.9 && lights.handClap.y < 0.1)
+      assert.equal(lights.applause, 0)
+    }
+    for (let elapsed = 0; elapsed < 1; elapsed += dt) frame()
+    assert.deepEqual(lights.handClap.toArray(), [0, 0])
+    lights.react('clap')
+    frame()
+    frame(true)
+    assert.deepEqual(lights.handClap.toArray(), [0, 0])
+  }
+})
+
+test('a flurry of taps still lets the audience open its hands between claps', () => {
+  const lights = new ShowLights()
+  const player = { song: { show: 'studio' }, lightingTime: 12 }
+  const frame = () => lights.update(player, 0, 1 / 60, true, settings)
+  frame()
+  let closed = false, cycles = 0
+  for (let i = 0; i < 120; i++) {
+    if (i % 6 === 0) lights.react('clap')
+    frame()
+    if (lights.handClap.y > 0.9) closed = true
+    if (closed && lights.handClap.y < 0.2) {
+      closed = false
+      cycles++
+    }
+  }
+  assert.ok(cycles >= 3)
+})
+
 test('both levels of the audience share the blue and violet penlight palette', () => {
   const colors = new Set(Array.from({ length: 256 }, (_, i) => houseColor(i / 256)))
   for (const value of [blueEnd, stickColors.藍紫, violetEnd]) assert.ok(colors.has(value))

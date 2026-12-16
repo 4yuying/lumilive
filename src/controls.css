@@ -513,7 +513,28 @@ footer {
   overflow: visible;
   filter: drop-shadow(0 0 6px color-mix(in srgb, var(--tone) 45%, transparent));
 }
+#cheers .rear-hand {
+  transform-origin: 23px 27px;
+}
+#cheers [data-kind]::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  background: radial-gradient(ellipse 68% 90% at 50% 10%, var(--tone), transparent);
+  opacity: 0;
+  transition: opacity 280ms ease-out;
+}
+#cheers button:is(:active, .flash)::before {
+  opacity: 0.41;
+  transition-duration: 40ms;
+}
+#cheers button:is(:active, .flash) .bubble::before {
+  opacity: 0.45;
+}
 #cheers [data-kind='wave'] svg {
+  transform-origin: 35% 72%;
   width: 35px;
   height: 35px;
 }
@@ -528,14 +549,26 @@ footer {
 #cheers button:is(:active, .holding) .bubble {
   transform: scale(0.94);
 }
-#cheers button.holding::after {
+#cheers :is(.holding, :active):is([data-kind='wave'], [data-kind='clap'])::after {
   content: '';
   position: absolute;
-  width: 15px;
+  width: 44%;
   height: 3px;
   background: var(--tone);
   border-radius: 8px;
   bottom: 2px;
+  box-shadow: 0 0 8px var(--tone);
+}
+body:not(.reduced) #cheers button:active:not(.holding)::after {
+  animation: hold-fill 330ms linear;
+}
+@keyframes hold-fill {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
 }
 @media (hover: hover) {
   .round:hover,

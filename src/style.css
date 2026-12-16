@@ -738,12 +738,9 @@ fieldset {
   background: var(--swatch);
   box-shadow: 0 0 11px var(--swatch);
 }
-.tag,
-.pop {
+.tag {
   position: absolute;
   will-change: transform, opacity;
-}
-.tag {
   font-weight: 600;
   font-size: 13px;
   background: #101025d9;
@@ -751,16 +748,6 @@ fieldset {
   border-radius: 15px;
   padding: 5px 12px;
   white-space: nowrap;
-}
-.pop svg {
-  width: 100%;
-  height: 100%;
-  filter: drop-shadow(0 0 8px currentColor);
-}
-.pop.spark {
-  border-radius: 50%;
-  background: linear-gradient(#fffcee, #ffbf66);
-  box-shadow: 0 0 10px #ffa745;
 }
 @media (max-width: 900px), (max-height: 560px) {
   body {
