@@ -112,6 +112,14 @@ const replay = new ReplayChat(player, audience)
 const tabLight = venue && new TabLight(venue, player, (track) => playlist.saveLights(track))
 let autoNext = true
 let encoreEnabled = true
+let finaleTimer = 0
+function cancelFinale() {
+  if (!finaleTimer) return
+  clearTimeout(finaleTimer)
+  finaleTimer = 0
+  venue?.clearStreamers()
+  el('#venue').classList.remove('finale')
+}
 el('#stop-encore').onclick = () => venue?.stopEncore()
 const advancing = new Set<string>()
 const disposeQuiet = venue && quietControls(player, venue)
@@ -145,7 +153,10 @@ let wasPlaying = false
 function updatePlayback() {
   const state = player.state
   if (state === 'playing' || state === 'buffering') preshow.finish()
-  if (state !== 'ended') venue?.stopEncore()
+  if (state !== 'ended') {
+    venue?.stopEncore()
+    cancelFinale()
+  }
   if (state === 'playing') {
     advancing.clear()
     if (!wasPlaying) guide.done(0)
@@ -260,15 +271,22 @@ function advance(skipFailedVideo = false) {
   // A transition should not discard a half-filled song or colour edit.
   if (opened === 'songs' && !contents.querySelector('#open-stream')) showPrograms()
 }
+function finishFinale() {
+  cancelFinale()
+  if (player.state !== 'ended') return
+  if (venue && encoreEnabled && playlist.atEnd) venue.startEncore()
+  else advance()
+}
 player.onEnded = () => {
-  if (venue && encoreEnabled && playlist.atEnd) {
-    venue.startEncore()
-    return
-  }
-  if (autoNext) {
-    venue?.applaud()
-    advance()
-  }
+  const encore = venue && encoreEnabled && playlist.atEnd
+  const next = autoNext && !encore && playlist.next(advancing)
+  // Never interrupt adjacent excerpts in the same recording.
+  if (next && next.id === player.song.id && player.song.end === next.start) return advance()
+  if (!venue?.finale || venue.reduced || venue.effects === 'off') return finishFinale()
+  venue.finishSong()
+  if (!next && !encore) return
+  el('#venue').classList.add('finale')
+  finaleTimer = window.setTimeout(finishFinale, 2400)
 }
 // Skip unavailable recordings only during continuous playback. An explicit
 // selection must stay put so the viewer can retry or open the source.
@@ -675,6 +693,7 @@ function preferences() {
     ${group('應援節拍')}
     <label class="line">${t('應援色波浪')}<input id="color-wave" class="switch" type="checkbox" ${venue.colorWave ? 'checked' : ''}></label>
     <fieldset id="stick-picker"></fieldset>
+    <label class="line">${t('片尾拍手、彩帶與暗場')}<input id="finale" class="switch" type="checkbox" ${venue.finale ? 'checked' : ''}></label>
     <label class="line">${t('尾曲安可')}<input id="enable-encore" class="switch" type="checkbox" aria-describedby="encore-hint" ${encoreEnabled ? 'checked' : ''}></label>
     <p class="fine" id="encore-hint">${t('最後一首結束後，按拍手加入安可。關閉安可時，連播會回到第一首。')}</p>
     <div id="rhythm"></div>
@@ -725,6 +744,10 @@ function preferences() {
   venue.rhythm.mount(el('#rhythm'))
   mountStickPicker()
   el<HTMLInputElement>('#color-wave').onchange = (e) => (venue!.colorWave = (e.target as HTMLInputElement).checked)
+  el<HTMLInputElement>('#finale').onchange = (e) => {
+    venue!.finale = (e.target as HTMLInputElement).checked
+    if (!venue!.finale && finaleTimer) finishFinale()
+  }
   el<HTMLInputElement>('#enable-encore').onchange = (e) => {
     encoreEnabled = (e.target as HTMLInputElement).checked
     if (!encoreEnabled) venue!.stopEncore()
@@ -750,6 +773,7 @@ function preferences() {
     (venue!.level = Number((e.target as HTMLInputElement).value) / 100)
   el<HTMLSelectElement>('#effects').onchange = (e) => {
     venue!.effects = (e.target as HTMLSelectElement).value as EffectMode
+    if (venue!.effects === 'off' && finaleTimer) finishFinale()
     el('#effects-hint').textContent = effectsHint(venue!.effects)
   }
   el<HTMLInputElement>('#parallax').onchange = (e) =>
@@ -759,6 +783,7 @@ function preferences() {
   el<HTMLInputElement>('#reduce').onchange = (e) => {
     venue!.reduced = reduced = (e.target as HTMLInputElement).checked
     document.body.classList.toggle('reduced', reduced)
+    if (reduced && finaleTimer) finishFinale()
   }
 }
 function openPanel(which: string, sliding = false) {
@@ -909,6 +934,7 @@ if (import.meta.hot)
   import.meta.hot.dispose(() => {
     window.removeEventListener('hashchange', followLink)
     window.removeEventListener('popstate', restoreList)
+    cancelFinale()
     disposeCheers()
     guide.dispose()
     preshow.dispose()

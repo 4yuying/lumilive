@@ -197,6 +197,7 @@ const translations = new Map<string, [string, string, string]>(
     '安可！': ['アンコール！', 'Encore!', '앵콜!'],
     アンコール: ['アンコール', 'アンコール', 'アンコール'],
     停止安可: ['終了', 'Stop encore', '앵콜 종료'],
+    '片尾拍手、彩帶與暗場': ['終演前の拍手・銀テープ・暗転', 'Closing applause, streamers and fade-out', '엔딩 박수, 꽃가루와 암전'],
     尾曲安可: ['終演後のアンコール', 'Encore after the last song', '마지막 곡 후 앵콜'],
     '最後一首結束後，按拍手加入安可。關閉安可時，連播會回到第一首。': [
       '最後の曲が終わったら、拍手でアンコールに参加できます。オフにすると連続再生は先頭に戻ります。',

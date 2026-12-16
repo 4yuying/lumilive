@@ -352,13 +352,12 @@ export class ShowLights {
   private live = 0
   private clock = 0
   calm = 1
+  private lastEnd = 0
+  private stableEnd = 0
   applause = 0
-  private applauseAge = Infinity
-  applaud() {
-    this.applauseAge = 0
-    // Tape over the audience and a warm wash on the fans as the song ends.
+  finishSong() {
+    this.applause = 0
     this.launchConfetti(this.profile.confetti)
-    this.flash(0.6 * this.profile.blinders)
   }
   burstAge = Infinity
   lean = 0
@@ -544,22 +543,26 @@ export class ShowLights {
       rhythm?: { fraction: number | null; accent: number; measured?: number | null; listening?: boolean }
       effects?: EffectMode
       colorWave?: boolean
+      finale?: boolean
       encore?: ReturnType<typeof encoreAt>
     },
   ) {
     const { reduced, blend, level, parallax, quiet } = settings
     const { song } = player
     this.now += dt
-    // Wait for actual playback before releasing the applause. Pausing
-    // during the fade must not turn it back on.
-    if (settings.encore) this.applauseAge = Infinity
-    if (playing || this.applauseAge > 0) this.applauseAge += dt
-    const clap = !reduced && this.applauseAge < 1.35
-    this.applause += (Number(clap) - this.applause) * (1 - Math.exp(-dt * (clap ? 12 : 6)))
-    if (reduced || settings.encore || (!clap && this.applause < 0.002)) {
-      this.applause = 0
-      this.applauseAge = Infinity
-    }
+    // Follow the outgoing recording's clock, including seeks and bounded clips.
+    // Reserve at most the final quarter so short clips never open on applause.
+    const end = player.upperBound
+    // On live streams getDuration advances with the live edge. Only trust
+    // an unknown recording once the reported end has stopped moving.
+    this.stableEnd = this.song === song && this.lastEnd === end ? this.stableEnd + dt : 0
+    this.lastEnd = end
+    const bounded = song.end || song.duration || !song.linked || this.stableEnd >= 4
+    const remaining = end - player.position
+    const clapTime = Math.min(4, (end - song.start) / 4)
+    const clap = bounded && playing && !reduced && !settings.encore && settings.finale !== false &&
+      settings.effects !== 'off' && remaining > 0 && remaining <= clapTime
+    this.applause = clap ? MathUtils.smoothstep(clapTime - remaining, 0, Math.min(0.4, clapTime / 2)) : 0
     const changed = this.song !== song
     if (settings.encore && !reduced) {
       this.handClap.set(settings.encore.hands, settings.encore.pulse)

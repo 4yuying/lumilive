@@ -144,7 +144,16 @@ iframe {
   transition:
     --side 0.55s,
     --ceiling 0.55s,
-    --floor 0.55s;
+    --floor 0.55s,
+    opacity 0.8s;
+}
+/* Dim only the rendered venue. The native iframe and controls stay live. */
+body:not(.reduced) :is(#arena, #penlight) {
+  transition: opacity 0.8s;
+}
+body:not(.reduced) #venue.finale :is(#arena, #spill, #penlight) {
+  opacity: 0;
+  transition: opacity 0.85s ease-in-out 1.35s;
 }
 @property --side {
   syntax: '<color>';

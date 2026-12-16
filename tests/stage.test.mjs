@@ -135,7 +135,7 @@ test('encore claps have a shared clock, a smooth return to light and an immediat
     lights.update(player, 0, 1 / 60, false, { ...settings, encore, ...options })
     return lights.cue.w
   }
-  lights.applaud()
+  lights.finishSong()
   for (let beat = 0; beat < 16; beat++) {
     step((beat + 0.5) * 0.75)
     assert.equal(lights.applause, 0)
@@ -155,26 +155,29 @@ test('encore claps have a shared clock, a smooth return to light and an immediat
   assert.equal(lights.handClap.lengthSq(), 0)
 })
 
-test('applause bridges a slow load and fades just once when the next song starts', () => {
+test('applause follows the last seconds and never carries into the next song', () => {
   const lights = new ShowLights()
-  const player = { song: { show: 'red' }, lightingTime: 10 }
-  const step = (playing, reduced = false) =>
-    lights.update(player, 1, 1 / 30, playing, { ...settings, reduced })
-  step(true)
-  lights.applaud()
-  player.song = { show: 'blue' }
-  for (let i = 0; i < 180; i++) step(false)
-  assert.ok(lights.applause > 0.99)
-  for (let i = 0; i < 43; i++) step(true)
-  const duringFade = lights.applause
-  assert.ok(duringFade > 0 && duringFade < 0.9)
-  step(false)
-  assert.ok(lights.applause < duringFade)
-  for (let i = 0; i < 60; i++) step(true)
+  const player = { song: { show: 'red', start: 0 }, upperBound: 100, position: 0, lightingTime: 10 }
+  const step = (position, playing = true, options = {}) => {
+    player.position = position
+    lights.update(player, 1, 1 / 30, playing, { ...settings, ...options })
+    return lights.applause
+  }
+  assert.equal(step(0), 0)
+  assert.equal(step(95), 0)
+  assert.equal(step(98), 1)
+  assert.equal(step(98, false), 0)
+  assert.equal(step(98, true, { reduced: true }), 0)
+  assert.equal(step(98, true, { finale: false }), 0)
+  assert.equal(step(99), 1)
+  lights.finishSong()
+  assert.equal(lights.confettiAge, 0)
   assert.equal(lights.applause, 0)
-  lights.applaud()
-  step(false, true)
-  assert.equal(lights.applause, 0)
+  player.song = { show: 'blue', start: 95 }
+  assert.equal(step(95), 0)
+  assert.equal(step(97), 0)
+  assert.equal(step(99.5), 1)
+  assert.equal(step(95), 0)
 })
 
 test('a quiet room sways at half tempo and transitions without a phase jump', () => {
@@ -626,7 +629,7 @@ test('reduced motion keeps every effect still and the house lamps find the viewe
   const lights = new ShowLights()
   const player = { song: { show: 'red', bpm: 165 }, lightingTime: 0 }
   for (let i = 0; i < 20; i++) lights.react('star')
-  lights.applaud()
+  lights.finishSong()
   lights.update(player, 0, 1 / 60, true, { ...settings, reduced: true })
   assert.equal(lights.climaxes, 0)
   assert.deepEqual([lights.heat, lights.lasers, lights.house, lights.blinder, lights.spot], [0, 0, 0, 0, 0])

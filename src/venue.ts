@@ -277,8 +277,12 @@ export class Venue {
   lightUp(kind: Cheer, self = false) {
     this.lights.react(kind, self)
   }
-  applaud() {
-    this.lights.applaud()
+  finale = true
+  finishSong() {
+    this.lights.finishSong()
+  }
+  clearStreamers() {
+    this.lights.confettiAge = Infinity
   }
   private chant = new StageNote(document.getElementById('encore')!)
   private encoreStart = -Infinity
