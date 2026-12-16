@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { ShowLights, detectedWash, rigColor } from '../src/cues.ts'
+import { ShowLights, detectedWash, encoreAt, rigColor } from '../src/cues.ts'
 import { chapterAt, chaptersFor, weekendId, weekendTenId } from '../src/setlist.ts'
 import { houseBeams } from '../src/house-beams.ts'
 import { createFrontBeams } from '../src/front-beams.ts'
@@ -62,6 +62,97 @@ test('a queue colour stays fixed when the stage follows the screen or a manual m
   step()
   assert.equal(lights.sticks.w, 0)
   assert.equal(lights.stickColor, undefined)
+})
+
+test('the penlight wave waits for play and changes entry, chapter and replay without restarting on pause', () => {
+  const lights = new ShowLights()
+  const player = { song: { show: 'studio', sticks: stickColors.薄荷綠 }, selection: 1, lightingTime: 3 }
+  const step = (playing = true, options = {}) =>
+    lights.update(player, 0, 0.1, playing, { ...settings, ...options })
+  step(false)
+  assert.equal(lights.waveProgress.value, 0)
+  assert.equal(lights.previousSticks.w, 0)
+  step()
+  assert.ok(lights.waveProgress.value > 0 && lights.waveProgress.value < 1)
+  const mint = lights.sticks.clone()
+  for (let i = 0; i < 26; i++) step()
+  lights.palette.choose(stickColors.櫻花粉)
+  player.song = { ...player.song, name: 'New title' }
+  step(false)
+  step(true, { mood: 'gold' })
+  assert.equal(lights.palette.color, stickColors.櫻花粉)
+  assert.equal(lights.waveProgress.value, 1)
+  player.chapter = { start: 30 }
+  step()
+  assert.equal(lights.palette.manual, undefined)
+  assert.equal(lights.palette.color, stickColors.薄荷綠)
+  assert.ok(lights.waveProgress.value < 1)
+  lights.palette.choose(stickColors.月白)
+  player.song = { ...player.song, sticks: '#33ee21' }
+  step()
+  assert.ok(lights.previousSticks.equals(mint))
+  assert.equal(lights.palette.color, '#33ee21')
+  lights.palette.choose(stickColors.琥珀黃)
+  player.selection++
+  step(true, { reduced: true })
+  assert.equal(lights.palette.color, '#33ee21')
+  assert.equal(lights.waveProgress.value, 1)
+  player.song = { show: 'studio' }
+  step(true, { colorWave: false })
+  assert.equal(lights.sticks.w, 0)
+  assert.equal(lights.waveProgress.value, 1)
+  assert.equal(lights.palette.color, stickColors.藍紫)
+})
+
+test('manual colour expires at a real cue, not a frame of the fade or an identical light sample', () => {
+  const lights = new ShowLights()
+  const player = { song: { show: 'red' }, chapter: chapterAt(weekendTenId, 0), lightingTime: 0 }
+  const step = (options = {}) => lights.update(player, 0, 0.04, true, { ...settings, ...options })
+  step()
+  lights.palette.choose(stickColors.月白)
+  player.lightingTime = 10
+  step()
+  assert.equal(lights.palette.manual, undefined)
+  lights.palette.choose(stickColors.櫻花粉)
+  for (let i = 0; i < 12; i++) step()
+  assert.equal(lights.palette.manual, stickColors.櫻花粉)
+  const wash = (r) => detectedWash({ r, g: 1, b: 0.2, strength: 1 })
+  step({ screenLight: wash(0.1) })
+  assert.equal(lights.palette.manual, undefined)
+  lights.palette.choose(stickColors.薄荷綠)
+  step({ screenLight: wash(0.1) })
+  assert.equal(lights.palette.manual, stickColors.薄荷綠)
+  step({ screenLight: wash(0.9) })
+  assert.equal(lights.palette.manual, undefined)
+  assert.ok(Object.values(stickColors).includes(lights.palette.color))
+})
+
+test('encore claps have a shared clock, a smooth return to light and an immediate stop', () => {
+  const lights = new ShowLights()
+  const player = { song: { show: 'blue' }, lightingTime: 20 }
+  const step = (time, options = {}) => {
+    const encore = encoreAt(time, options.reduced)
+    lights.update(player, 0, 1 / 60, false, { ...settings, encore, ...options })
+    return lights.cue.w
+  }
+  lights.applaud()
+  for (let beat = 0; beat < 16; beat++) {
+    step((beat + 0.5) * 0.75)
+    assert.equal(lights.applause, 0)
+    assert.deepEqual(lights.handClap.toArray(), [1, 1])
+    step((beat + 1) * 0.75)
+    assert.equal(lights.handClap.y, 0)
+  }
+  assert.equal(lights.heat, 0)
+  assert.ok(step(11) < step(13) && step(13) < step(14))
+  assert.equal(step(14, { level: 0 }), 0)
+  assert.equal(encoreAt(17, false), undefined)
+  step(3)
+  step(17)
+  assert.equal(lights.handClap.lengthSq(), 0)
+  assert.deepEqual(encoreAt(1, true), encoreAt(2, true))
+  step(3, { reduced: true })
+  assert.equal(lights.handClap.lengthSq(), 0)
 })
 
 test('applause bridges a slow load and fades just once when the next song starts', () => {

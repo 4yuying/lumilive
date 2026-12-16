@@ -109,7 +109,10 @@ export class Room {
   }
 
   setColor(color: string) {
-    if (this.profile && this.profile.color !== color) this.join(this.profile.name, color)
+    if (!this.profile || this.profile.color === color) return
+    if (this.solo && this.self && /^#[\da-f]{6}$/i.test(color)) {
+      this.receive({ type: 'member', member: { ...this.self, color } })
+    } else this.join(this.profile.name, color)
   }
 
   cheer(cheer: Cheer) {
@@ -216,7 +219,10 @@ export class Room {
         this.members.push(event.member)
         if (event.member.id === this.id) {
           this.self = event.member
-          this.profile = { name: event.member.name, color: event.member.color }
+          // An older acknowledgement can arrive while a newer colour is
+          // in flight. Deduplicate requests against the latest choice.
+          const color = this.solo ? event.member.color : this.profile?.color ?? event.member.color
+          this.profile = { name: event.member.name, color }
           this.error = null
         }
         break

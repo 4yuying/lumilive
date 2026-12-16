@@ -11,6 +11,8 @@ export class PlayerLayout {
   private footer = document.querySelector('footer')!
   private transport = document.getElementById('transport')!
   private panel = document.getElementById('panel')!
+  private preshow = document.getElementById('preshow')!
+  private encore = document.getElementById('encore')!
   private viewDock = document.querySelector<HTMLElement>('.views')!
   private menuEdge = 0
   private menuRight = 0
@@ -151,7 +153,12 @@ export class PlayerLayout {
     const sideControls = portrait && this.sideControls
     const phone = narrow && w < 690
     const minTop = sideControls ? 0 : this.topInset
-    const bottom = sideControls ? 0 : this.bottomInset
+    // On the shortest upright phones a tall player leaves less than one
+    // line between the stage and the dock. Reserve space only while needed.
+    const note =
+      portrait && phone && h < 690 && this.panel.hidden && !this.header.hidden &&
+      (!this.preshow.hidden || !this.encore.hidden)
+    const bottom = sideControls ? 0 : this.bottomInset + (note ? 82 : 0)
     const available = Math.max(200, h - minTop - bottom)
     const leftEdge = this.dockLeft || this.menuEdge
     const rightEdge = this.menuRight || (leftEdge ? w - 8 : w)

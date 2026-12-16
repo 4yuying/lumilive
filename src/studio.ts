@@ -1,6 +1,7 @@
 import { spatialLight } from './spatial-light.ts'
 import * as T from 'three'
 import { houseColor } from './penlight-colors'
+import { penlightWave } from './penlight-wave'
 import type { ShowLights } from './cues'
 
 // Screen-plane heights, measured down from the top of the 16 × 9 m shot.
@@ -902,6 +903,9 @@ function terraceLights(
   }
   const front = (portrait ? portraitDeck : rightDeck)[3] + 65
   for (let i = 0; i < 6; i++) row(-2380 + 23 * (i % 2), 2380, front + i * 56, 48, 62, i * 2.25)
+  // The first upper row is at about 2.5 m in both crops. The last lower
+  // row sits farther down the wall in portrait.
+  const lastRowY = 9 - (front + 5 * 56) / 100
   const geometry = new T.InstancedBufferGeometry()
   const plane = new T.PlaneGeometry()
   geometry.setIndex(plane.index)
@@ -918,6 +922,8 @@ function terraceLights(
       grade: { value: show.grade },
       zones: { value: show.zones },
       sticks: { value: show.sticks },
+      previousSticks: { value: show.previousSticks },
+      waveProgress: show.waveProgress,
       follow: { value: show.sync },
     },
     transparent: true,
@@ -930,7 +936,7 @@ function terraceLights(
       uniform bool extension;
       ${spatialLight}
       uniform mat3 grade;
-      uniform vec4 sticks;
+      ${penlightWave}
       uniform vec2 follow;
       attribute vec4 lightData;
       attribute vec3 tint;
@@ -963,7 +969,8 @@ function terraceLights(
           theta=(.25+.20*cos(motion.y+lightData.w*.12)) * (mod(row,2.)*2.-1.);
           size=base.y<1.1 ? .70 : size*1.19;
         }
-        if(sticks.w>.5) light=sticks.w>1.5 ? tint : sticks.rgb;
+        float depth=clamp((2.5-base.y)/${(2.5 - lastRowY).toFixed(2)},0.,1.);
+        light=waveTint(light,tint,depth);
         vec2 up=vec2(sin(theta),cos(theta));
         vec2 across=vec2(up.y,-up.x);
         local=position.xy*vec2(.92,1.92);

@@ -2,6 +2,7 @@ import { spatialLight } from './spatial-light.ts'
 import * as THREE from 'three'
 import type { Cheer, Member } from './room'
 import { houseColor } from './penlight-colors'
+import { penlightWave } from './penlight-wave'
 import type { ShowLights } from './cues'
 import { audienceLight, houseUniforms, type houseBeams } from './house-beams'
 
@@ -162,7 +163,7 @@ const pose = /* glsl */ `
   uniform vec2 follow;
   uniform vec3 reactions;
   uniform mat3 grade;
-  uniform vec4 sticks;
+  ${penlightWave}
   uniform float movement;
   uniform float applause;
   uniform vec2 handClap;
@@ -288,7 +289,11 @@ const pose = /* glsl */ `
     }
     if(stick.w<=1.) tint=mix(tint,vec3(1.,.105,.39),.87*blush);
     if(stick.w<=1.) tint=mix(tint,vec3(.14,.77,1.),.82*ripple);
-    if(sticks.w>.5) tint=sticks.w>1.5 ? mix(vec3(.20,.55,1.),vec3(.68,.35,1.),s) : sticks.rgb;
+    // Members send their actual colour, even when their playback differs.
+    if(stick.w<=1.) {
+      float row = floor((seat.z - 5.33) / .7 + .5);
+      tint = waveTint(tint, mix(vec3(.20,.55,1.),vec3(.68,.35,1.),s), row / 25.);
+    }
     float lamp = 1.-smoothstep(.0,.8,palms);
     lightTint = tint * (stick.w*brightness + .41*cheer)*lamp;
 
@@ -662,6 +667,8 @@ export function createCrowd(house: ReturnType<typeof houseBeams>) {
     handClap: { value: new THREE.Vector2() },
     clapAge: { value: 1 },
     sticks: { value: new THREE.Vector4(0, 0, 0, 0) },
+    previousSticks: { value: new THREE.Vector4(0, 0, 0, 0) },
+    waveProgress: { value: 1 },
     subjective: { value: 0 },
     energy: { value: 0 },
     level: { value: 1 },
@@ -847,6 +854,8 @@ export function createCrowd(house: ReturnType<typeof houseBeams>) {
     ) {
       const { cue, calm } = lights
       uniforms.sticks.value.copy(lights.sticks)
+      uniforms.previousSticks.value.copy(lights.previousSticks)
+      uniforms.waveProgress.value = lights.waveProgress.value
       uniforms.follow.value.copy(lights.sync)
       uniforms.reactions.value.copy(lights.reactions)
       uniforms.calm.value = calm

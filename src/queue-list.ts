@@ -105,7 +105,7 @@ export function showQueue(
     info.textContent = t(
       queue.queued && !player.song.linked
         ? '這支影片結束後，從歌單第一首開始連播。'
-        : '連播時依序循環這份歌單。',
+        : '連播時按歌單順序播放。',
     )
     body.replaceChildren(header, info)
     if (items.length > 1 && items.some(active)) {

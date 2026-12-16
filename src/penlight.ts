@@ -82,8 +82,6 @@ export class Penlight {
   private press = -Infinity
   private previous = 0
   private accent = 0
-  private matchStage = false
-  private personalColor = ''
   private renderedColor = ''
   private width = 0
   private height = 0
@@ -92,15 +90,13 @@ export class Penlight {
     this.scene.add(this.hand.root, this.trail.mesh)
   }
 
-  wave(color: string, matchStage: boolean) {
+  wave() {
     const now = performance.now()
     // A second tap during the descent lifts from exactly the current height.
     const remaining = this.end - now
     if (remaining < lowerTime) this.start = now - liftTime * Math.max(0, remaining / lowerTime)
     this.press = now
     this.end = now + 2460
-    this.matchStage = matchStage
-    this.personalColor = color
   }
 
   update(
@@ -111,6 +107,7 @@ export class Penlight {
     videoWidth: number,
     videoBottom: number,
     visible: boolean,
+    guest: boolean,
   ) {
     if (!visible || ms > this.end) {
       this.canvas.hidden = true
@@ -142,13 +139,14 @@ export class Penlight {
     this.previous = ms
     this.accent += (push - this.accent) * (1 - Math.exp(-dt / 53))
     const { sync, grade, cue } = lights
-    const color = lights.stickColor ?? this.personalColor
+    // Read through the whole swing, including a change made while holding.
+    const match = guest && !lights.palette.manual && !lights.stickColor
+    const color = match ? stickColors.藍紫 : lights.palette.color
     if (color !== this.renderedColor) {
       this.renderedColor = color
       this.hand.setColor(color)
       this.trail.tint.set(color === stickColors.藍紫 ? violetEnd : color).convertLinearToSRGB()
     }
-    const match = this.matchStage && !lights.stickColor
     this.hand.illuminate(grade, sync.y + 0.72 * this.accent, match)
     const phase = (cue.y + 0.5) * Math.PI
     const swing = Math.sin(phase)

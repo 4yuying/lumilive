@@ -809,3 +809,163 @@ body:not(.reduced) #cheers button:active:not(.holding)::after {
     outline-color: #b9adff38;
   }
 }
+
+.stage-note {
+  position: absolute;
+  z-index: 3;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  width: max-content;
+  gap: 4px 14px;
+  padding: 5px 7px 5px 16px;
+  border: 1px solid #c5baff66;
+  border-radius: 24px;
+  background: linear-gradient(115deg, #252353f5, #101026ed);
+  box-shadow: inset 0 1px 0 #ffffff1a, 0 5px 16px #03051a33;
+  pointer-events: none;
+}
+body:has(#panel:not([hidden])) .stage-note,
+#venue:has(header[hidden]) .stage-note {
+  display: none;
+}
+.stage-note button {
+  pointer-events: auto;
+  min-height: 36px;
+  padding: 0 14px;
+  border-radius: 20px;
+  background: #ffffff18;
+  font-size: 13px;
+  font-weight: 600;
+}
+.stage-note button:hover {
+  background: #ffffff30;
+}
+#encore strong {
+  font-size: clamp(16px, 2cqw, 23px);
+  letter-spacing: 0.12em;
+  text-shadow: 0 0 12px #a185ff;
+  opacity: calc(0.6 + 0.4 * var(--pulse, 1));
+  transform: scale(calc(0.94 + 0.06 * var(--pulse, 1)));
+}
+@container (height < 540px) {
+  .stage-note {
+    padding: 6px;
+    border-radius: 18px;
+  }
+  #encore strong {
+    font-size: 14px;
+    letter-spacing: 0;
+  }
+}
+
+#stick-picker {
+  position: relative;
+  flex: none;
+  margin: 6px 0;
+  padding: 0 4px;
+}
+#stick-picker legend {
+  max-width: 57%;
+  font-size: 14px;
+  font-weight: 600;
+}
+#stick-picker button {
+  position: absolute;
+  right: 3px;
+  bottom: 100%;
+  max-width: 43%;
+  padding: 5px 9px;
+  border-radius: 15px;
+  font-size: 12px;
+  color: #d9d4f5;
+}
+#stick-picker button[aria-pressed='true'] {
+  color: #e0dcff;
+  background: #a697ff37;
+}
+#stick-picker .swatches {
+  flex-wrap: wrap;
+  gap: 2px;
+  margin-top: 9px;
+}
+#stick-picker .fine {
+  margin: 6px 0 0;
+}
+@container dock-menu (width < 244px) {
+  #stick-picker legend,
+  #stick-picker button {
+    position: static;
+    max-width: 100%;
+  }
+}
+
+#preshow {
+  width: min(410px, 100%);
+  padding-block: 9px;
+  border-radius: 18px;
+  text-align: start;
+}
+#preshow [role='status'] {
+  flex: 1 1 125px;
+  min-width: 0;
+  font-size: 14px;
+  line-height: 1.5;
+  text-wrap: pretty;
+  overflow-wrap: anywhere;
+}
+#preshow b {
+  display: block;
+  font-size: 12px;
+  letter-spacing: 0.04em;
+  color: #c8baff;
+}
+#preshow button {
+  margin-inline-end: 2px;
+}
+@container venue (height < 650px) {
+  #preshow {
+    padding: 5px 9px;
+    gap: 4px 8px;
+  }
+  #preshow [role='status'] {
+    font-size: 13px;
+    line-height: 1.4;
+  }
+}
+#venue:has(.stage-note.alone:not([hidden])) #guide {
+  visibility: hidden;
+}
+#venue .stage-note.slim {
+  padding: 6px 2px;
+  border-radius: 14px;
+  text-align: center;
+}
+#venue .stage-note.slim button {
+  max-width: 100%;
+  margin: 0;
+  padding: 4px;
+  overflow-wrap: anywhere;
+}
+#encore.slim strong {
+  writing-mode: vertical-rl;
+}
+@container venue (height < 350px) {
+  #preshow {
+    padding: 4px;
+    text-align: center;
+  }
+  #preshow [role='status'] {
+    font-size: 12px;
+    line-height: 1.3;
+  }
+  #preshow b {
+    display: none;
+  }
+  .stage-note button {
+    min-height: 32px;
+    font-size: 12px;
+    padding-inline: 8px;
+  }
+}

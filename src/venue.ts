@@ -2,7 +2,8 @@ import type { PlayerLayout } from './player-layout'
 import { Penlight } from './penlight'
 import { Rhythm } from './rhythm'
 import { TrackLights } from './light-track'
-import { ShowLights, type Mood, type Wash } from './cues'
+import { encoreAt, ShowLights, type Mood, type Wash } from './cues'
+import { StageNote } from './stage-note'
 import * as T from 'three'
 import { createStage } from './lighting'
 import { StageDiffusion } from './stage-diffusion'
@@ -31,6 +32,8 @@ export class Venue {
   private renderer: T.WebGLRenderer
   private camera = new T.PerspectiveCamera(40, 1, 0.12, 90)
   private lights = new ShowLights()
+  readonly palette = this.lights.palette
+  colorWave = true
   private stage = createStage(this.lights)
   private diffusion = new StageDiffusion()
   crowd = createCrowd(this.stage.house)
@@ -75,8 +78,8 @@ export class Venue {
   private currentView = 0
   // Preserve an in-crowd horizon while keeping the nearest waving arms below the stage.
   lift = 0.66
-  wave(color: string) {
-    this.penlight.wave(color, !this.room.self)
+  wave() {
+    this.penlight.wave()
   }
   private anchor = new T.Vector3()
   private seatNumber = 0
@@ -277,6 +280,20 @@ export class Venue {
   applaud() {
     this.lights.applaud()
   }
+  private chant = new StageNote(document.getElementById('encore')!)
+  private encoreStart = -Infinity
+  encore?: ReturnType<typeof encoreAt>
+  startEncore() {
+    this.encoreStart = performance.now()
+    this.chant.show()
+  }
+  stopEncore() {
+    if (this.encoreStart === -Infinity) return
+    this.encoreStart = -Infinity
+    this.encore = undefined
+    this.chant.hide()
+    this.lights.handClap.set(0, 0)
+  }
   private render = (ms: number) => {
     if (document.hidden || ms - this.last < (this.reduced ? 95 : 15)) return
     const delta = Math.min(0.12, (ms - this.last) * 0.001)
@@ -290,6 +307,11 @@ export class Venue {
       }
     }
     const songTime = this.player.sampleTime()
+    if (this.encoreStart !== -Infinity) {
+      this.encore = encoreAt((performance.now() - this.encoreStart) / 1000, this.reduced)
+      if (!this.encore) this.stopEncore()
+      else this.chant.node.style.setProperty('--pulse', String(this.encore.hands ? this.encore.pulse : 1))
+    }
     const beat = this.rhythm.advance(this.player.track, delta, songTime, this.player.rate)
     this.lights.update(this.player, beat, delta, songTime !== null, this)
     this.project(this.reduced ? 1 : 1 - Math.exp(-delta * 6.8))
@@ -365,6 +387,7 @@ export class Venue {
       this.videoWidth,
       this.videoBottom,
       !this.reduced,
+      !this.room.self,
     )
   }
 
@@ -391,6 +414,7 @@ export class Venue {
 
   destroy() {
     this.renderer.setAnimationLoop(null)
+    this.stopEncore()
     this.cheerBar?.style.removeProperty('--heat')
     this.layout.onResize = undefined
     this.canvas.removeEventListener('pointerdown', this.down)

@@ -105,7 +105,7 @@ export function react(venue: Venue | null, person: Member, kind: Cheer, self: bo
     const button = document.querySelector<HTMLElement>('[data-kind=' + kind + ']')!
     highlight(button, kind, reduce)
     if (reduce) return
-    if (kind === 'wave') venue?.wave(person.color)
+    if (kind === 'wave') venue?.wave()
   } else {
     const pos = venue?.seat(person.seat) || { x: 0.5, y: 0.74 }
     const x = pos.x * fx.clientWidth

@@ -278,7 +278,7 @@ export class Rhythm {
         : listening
           ? labels.waiting
           : labels.auto
-    button.title = button.ariaLabel = [t('螢光棒跟拍'), mode, tempo].join(' · ')
+    button.title = button.ariaLabel = [t('螢光棒顏色與節拍'), mode, tempo].join(' · ')
     button.querySelector('span')!.textContent = locked ? tempo : t('節拍')
   }
 

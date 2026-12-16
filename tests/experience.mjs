@@ -114,6 +114,124 @@ async function clockSpeed(page, speed) {
     window.setClockSpeed(speed)
   }, speed)
 }
+async function encore() {
+  const clips = ['#live/landscape/88dUBcRyO8w?end=5', '#live/landscape/88dUBcRyO8w?t=5&end=12']
+  const page = await visit(390, 844, true, clips[0] + '&list=' + encodeURIComponent(JSON.stringify(clips)))
+  await mockPlayer(page, 0)
+  await observeStage(page)
+  await page.tap('#playback')
+  await page.evaluate(() => (window.mockPlayer.seconds = 5.1))
+  await page.waitForFunction(() => window.studioView.player.song.start === 5)
+  assert.ok(await page.isHidden('#encore'))
+  await page.evaluate(() => (window.mockPlayer.seconds = 12.1))
+  await page.waitForSelector('#encore')
+  await validate(page, 'encore')
+  assert.equal(await page.textContent('#encore strong'), 'アンコール')
+  assert.equal(await page.evaluate(() => window.mockPlayer.state), 2)
+  await page.tap('[data-kind=clap]')
+  await page.waitForFunction(() => window.studioView.lights.heat > 0)
+  await page.tap('#stop-encore')
+  assert.ok(await page.isHidden('#encore'))
+  const end = () => page.evaluate(() => window.mockPlayer.update(0))
+  await page.tap('#playback')
+  await end()
+  await page.waitForSelector('#encore')
+  await page.tap('#playback')
+  assert.ok(await page.isHidden('#encore'))
+  await page.tap('#settings')
+  assert.ok(await page.isChecked('#enable-encore'))
+  await page.check('#reduce')
+  await page.tap('#close')
+  await end()
+  await page.waitForSelector('#encore')
+  await page.waitForFunction(() => window.studioView.encore && !window.studioView.lights.handClap.lengthSq())
+  await clockSpeed(page, 50)
+  await page.waitForSelector('#encore', { state: 'hidden' })
+  assert.equal(await page.getAttribute('#playback', 'data-state'), 'ended')
+  await page.close()
+}
+async function penlightColors() {
+  const hash = '#live/landscape/9AmTzWOnS3U?sticks='
+  const a = await visit(390, 844, true, hash + 'ff79ad')
+  const b = await visit(1360, 858, false, hash + 'ffc867')
+  await Promise.all([observeStage(a), observeStage(b)])
+  await mockPlayer(a, 0)
+  await a.tap('#playback')
+  await a.waitForFunction(() => {
+    const { waveProgress } = window.studioView.lights
+    return waveProgress.value > 0 && waveProgress.value < 1
+  })
+  await join(a, 'Sora', '#ffffff')
+  await join(b, 'Mio', '#66dbff')
+  const original = await a.evaluate(() => window.studioView.room.self)
+  const remote = (color) => b.waitForFunction(({ id, seat, color }) =>
+    window.studioView.room.members.some((member) =>
+      member.id === id && member.seat === seat && member.color === color),
+  { ...original, color })
+  await remote('#ffffff')
+  await a.tap('#follow')
+  await a.waitForFunction(() => !document.querySelector('#panel').getAnimations().length)
+  assert.equal(await a.locator('#stick-picker input').count(), 7)
+  await a.tap('#stick-picker input[value="#73f7ce"]')
+  await remote('#73f7ce')
+  await a.waitForFunction(() => window.studioView.penlight.renderedColor === '#73f7ce')
+  assert.equal(await a.getAttribute('#playback', 'data-state'), 'playing')
+  await a.evaluate(() => (window.mockPlayer.seconds = 196))
+  await remote('#ff79ad')
+  assert.equal(await a.locator('#stick-picker :checked').count(), 0)
+  assert.equal(await a.getAttribute('#stick-picker button', 'aria-pressed'), 'true')
+  assert.equal(await a.evaluate(() => document.body.style.getPropertyValue('--stick')), '#ff79ad')
+  await a.tap('#close')
+  await a.tap('#settings')
+  assert.ok(await a.isChecked('#color-wave'))
+  await a.uncheck('#color-wave')
+  await a.check('#stick-picker input[value="#ffc867"]')
+  await remote('#ffc867')
+  await a.evaluate(() => (window.mockPlayer.seconds = 470))
+  await remote('#ff79ad')
+  assert.equal(await a.evaluate(() => window.studioView.lights.waveProgress.value), 1)
+  await a.close()
+  await b.close()
+}
+async function preshowNotices() {
+  const page = await visit(390, 844, true, '#DD882w-CWFI', true)
+  const note = page.locator('#preshow')
+  await note.waitFor()
+  assert.match(await note.textContent(), /揮螢光棒/)
+  for (const [width, height] of [[390, 844], [320, 568], [568, 320], [844, 390], [1360, 858]]) {
+    await page.setViewportSize({ width, height })
+    await page.waitForFunction(() => {
+      const rect = document.querySelector('#preshow').getBoundingClientRect()
+      return rect.right <= innerWidth && rect.bottom <= innerHeight
+    })
+    await note.waitFor()
+    await validate(page, 'preshow ' + width)
+  }
+  await page.click('#settings')
+  assert.ok(await page.isChecked('#enable-preshow'))
+  await page.uncheck('#enable-preshow')
+  await page.click('#close')
+  assert.ok(await note.isHidden())
+  await page.click('#settings')
+  await page.check('#enable-preshow')
+  await page.check('#reduce')
+  for (const [code, label] of [['ja', '開演前の影アナ'], ['en', 'Before the show'], ['ko', '공연 전 안내'], ['zh-Hant', '開演前提醒']]) {
+    await page.selectOption('#language', code)
+    assert.ok((await note.textContent()).includes(label))
+  }
+  await page.click('#close')
+  await note.waitFor()
+  assert.equal(await note.evaluate((node) => node.getAnimations({ subtree: true }).length), 0)
+  await clockSpeed(page, 8)
+  await page.locator('#preshow span').filter({ hasText: '友善' }).waitFor()
+  await page.locator('#preshow span').filter({ hasText: '非官方' }).waitFor()
+  await page.click('#skip-preshow')
+  assert.ok(await note.isHidden())
+  await page.reload({ waitUntil: 'domcontentloaded' })
+  await page.waitForSelector('#cheers .bubble')
+  assert.ok(await note.isHidden(), 'skip survives a reload of this tab')
+  await page.close()
+}
 async function firstVisitTips() {
   const page = await visit(1440, 900, false, '#qKUB-P6qfAU', true)
   await mockPlayer(page, 0)
@@ -138,7 +256,9 @@ async function firstVisitTips() {
   assert.match(await tip.textContent(), /^1 \/ 3/)
   assert.ok(await clear(), 'the first tip leaves the player alone')
   assert.equal(await page.locator('#transport.guided').count(), 1)
+  await page.waitForSelector('#preshow')
   await page.click('#playback')
+  assert.ok(await page.isHidden('#preshow'))
   await step(2)
   assert.equal(await page.locator('#cheers.guided').count(), 1)
   assert.ok(await clear(), 'the cheer tip leaves the player alone')
@@ -917,9 +1037,9 @@ async function validate(page, label) {
       issues.push('rounded landscape player can leave a black row')
     const items = [
       ...document.querySelectorAll(
-        'header button, footer button, #progress, .brand, #artist, #show, #live-chat, #chat-open',
+        'header button, footer button, #progress, .brand, #artist, #show, #live-chat, #chat-open, .stage-note',
       ),
-    ].filter((b) => b.offsetWidth !== 0)
+    ].filter((b) => b.offsetWidth !== 0 && getComputedStyle(b).visibility !== 'hidden')
     const hit = (a, b) =>
       Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 &&
       Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1
@@ -949,6 +1069,9 @@ try {
     for (const wing of [sample.left, sample.right])
       assert.ok(sample.portrait ? wing < 110 : wing === 255, 'blur only portrait wings')
   }
+  await encore()
+  await penlightColors()
+  await preshowNotices()
   await playlistDock()
   await personalPlaylist(visit, mockPlayer)
   await quietPhone()

@@ -2,7 +2,7 @@ import type { Song, StagePlayer } from './player'
 import type { Cheer } from './room'
 import type { Reading } from './light-sensor'
 import { MathUtils, Matrix3, Vector2, Vector3, Vector4 } from 'three'
-import { stickColors } from './penlight-colors.ts'
+import { PenlightPalette } from './penlight-wave.ts'
 import { resolveProfile, type EffectMode, type Profile } from './show-profile.ts'
 
 export type Mood = 'auto' | 'violet' | 'ice' | 'pink' | 'red' | 'gold' | 'white'
@@ -17,6 +17,20 @@ const revealHit = 0.72
 const cheerHeat: Record<Cheer, number> = { wave: 0.08, clap: 0.06, heart: 0.07, star: 0.1 }
 const cheerWindow = 1
 const climaxRest = 45
+
+// Sixteen claps at 80 BPM, then bring the rig up and let it settle back
+// into the idle wash. One clock drives the palms, lettering and stage.
+export function encoreAt(seconds: number, reduced: boolean) {
+  if (seconds >= 17) return
+  if (reduced) return { pulse: 1, hands: 0, level: 1 }
+  const rise = MathUtils.smoothstep(seconds, 11.5, 14)
+  const settle = MathUtils.smoothstep(seconds, 15, 17)
+  return {
+    pulse: (0.5 - 0.5 * Math.cos(seconds * Math.PI * 2 / 0.75)) ** 2,
+    hands: MathUtils.smoothstep(seconds, 0, 0.3) * (1 - MathUtils.smoothstep(seconds, 12, 12.8)),
+    level: 1 - 0.53 * MathUtils.smoothstep(seconds, 0, 2) + 1.35 * rise - 0.82 * settle,
+  }
+}
 
 // The stage and virtual audience share a grade in display colour space.
 // Guest penlights and the embedded video retain their own colours.
@@ -316,9 +330,10 @@ export class ShowLights {
   readonly cue = new Vector4()
   readonly grade = new Matrix3()
   readonly zones = Array.from({ length: 4 }, () => new Vector4(0, 0, 0, 0))
-  // RGB in display space. W = 0 follows the rig, 1 fixes one colour,
-  // and 2 preserves the blue/violet mix across all seating levels.
-  readonly sticks = new Vector4(0, 0, 0, 0)
+  readonly palette = new PenlightPalette()
+  readonly sticks = this.palette.target
+  readonly previousSticks = this.palette.previous
+  readonly waveProgress = this.palette.progress
   // x eases into coordinated swings, y follows individual kick accents.
   readonly sync = new Vector2()
   // Wave travel time, rose wash and clap lift. Shared by all crowd passes.
@@ -528,6 +543,8 @@ export class ShowLights {
       screenLight?: Wash
       rhythm?: { fraction: number | null; accent: number; measured?: number | null; listening?: boolean }
       effects?: EffectMode
+      colorWave?: boolean
+      encore?: ReturnType<typeof encoreAt>
     },
   ) {
     const { reduced, blend, level, parallax, quiet } = settings
@@ -535,15 +552,19 @@ export class ShowLights {
     this.now += dt
     // Wait for actual playback before releasing the applause. Pausing
     // during the fade must not turn it back on.
+    if (settings.encore) this.applauseAge = Infinity
     if (playing || this.applauseAge > 0) this.applauseAge += dt
     const clap = !reduced && this.applauseAge < 1.35
     this.applause += (Number(clap) - this.applause) * (1 - Math.exp(-dt * (clap ? 12 : 6)))
-    if (reduced || (!clap && this.applause < 0.002)) {
+    if (reduced || settings.encore || (!clap && this.applause < 0.002)) {
       this.applause = 0
       this.applauseAge = Infinity
     }
     const changed = this.song !== song
-    if (changed || reduced) {
+    if (settings.encore && !reduced) {
+      this.handClap.set(settings.encore.hands, settings.encore.pulse)
+      this.clapAge = Infinity
+    } else if (changed || reduced || this.clapAge === Infinity) {
       this.handClap.set(0, 0)
       this.clapAge = Infinity
     } else if (this.clapAge < 0.9) {
@@ -557,13 +578,6 @@ export class ShowLights {
     }
     if (changed) {
       this.song = song
-      const rgb = parseInt(song.sticks?.slice(1) ?? '0', 16)
-      this.sticks.set(
-        (rgb >> 16) / 255,
-        ((rgb >> 8) & 255) / 255,
-        (rgb & 255) / 255,
-        !song.sticks ? 0 : song.sticks === stickColors.藍紫 ? 2 : 1,
-      )
       this.burstAge = Infinity
       this.reactions.set(3, 0, 0)
       this.response = this.cheer = 0
@@ -619,6 +633,15 @@ export class ShowLights {
     }
     this.lastCue = lighting
     const target = blend ? lighting.grade : neutral
+    this.palette.update(
+      player,
+      target,
+      sensed,
+      dt,
+      playing,
+      !reduced && settings.colorWave !== false,
+      this.applause > 0.5,
+    )
     const k = changed || reduced ? 1 : 1 - Math.exp(-dt * 6)
     if (changed || reduced) this.grade.copy(target)
     else {
@@ -735,7 +758,7 @@ export class ShowLights {
       (1 - 0.34 * this.calm)
     const stage =
       beams * this.revealLevel() * (1 - 0.45 * this.house) * (1 - 0.62 * this.dim) * (1 + 0.18 * this.heat)
-    this.cue.set(this.clock, this.houseBeat, energy, stage)
+    this.cue.set(this.clock, this.houseBeat, energy, stage * (settings.encore?.level ?? 1))
     const flash =
       this.flashPower * MathUtils.smoothstep(this.flashAge, 0, 0.05) * Math.exp(-this.flashAge * 2.4)
     const jets =

@@ -73,6 +73,14 @@ export class Playlist {
   private entries(group: Group) {
     return songs.filter((song) => category(song) === group)
   }
+  // Manual navigation wraps. Only the natural end of the last entry can
+  // take a curtain call, even when several entries use the same video.
+  get atEnd() {
+    const current = this.player.song
+    if ((current.linked || this.queue.queued) && this.queue.items.length)
+      return current.entry === this.queue.items.at(-1)!.entry
+    return current.linked || current.id === songs.at(-1)!.id
+  }
   next(skipped: ReadonlySet<string>) {
     const current = this.player.song
     if ((current.linked || this.queue.queued) && this.queue.items.length)

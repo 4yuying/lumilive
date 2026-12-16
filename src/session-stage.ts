@@ -1,4 +1,5 @@
 import { spatialLight } from './spatial-light.ts'
+import { penlightWave } from './penlight-wave'
 import * as T from 'three'
 import type { ShowLights } from './cues'
 import { spotlights } from './spotlights'
@@ -105,6 +106,8 @@ export function sessionStage(theme: 'night' | 'lilac', lights: ShowLights): T.Gr
     grade: { value: lights.grade },
     zones: { value: lights.zones },
     sticks: { value: lights.sticks },
+    previousSticks: { value: lights.previousSticks },
+    waveProgress: lights.waveProgress,
   }
   const wall = new T.Mesh(
     new T.PlaneGeometry(100, 38).translate(0, 18, 0),
@@ -237,7 +240,7 @@ export function sessionStage(theme: 'night' | 'lilac', lights: ShowLights): T.Gr
       uniform vec4 cue;
       ${spatialLight}
       uniform mat3 grade;
-      uniform vec4 sticks;
+      ${penlightWave}
       attribute vec4 bulb;
       varying vec2 local;
       varying vec3 color;
@@ -258,7 +261,13 @@ export function sessionStage(theme: 'night' | 'lilac', lights: ShowLights): T.Gr
         float fade=1.-smoothstep(12.,22.,abs(point.x));
         vec3 led=vec3(.47,.85,1.);
         vec3 tint=rigLight(led,grade*led,bulb.xy);
-        if(sticks.w>.5 && lamp<.5) tint=sticks.w>1.5 ? mix(vec3(.20,.55,1.),vec3(.68,.35,1.),fract(phase)) : sticks.rgb;
+        if(lamp<.5) {
+          // Undo the balcony curve so each row changes together.
+          float d=max(0.,abs(bulb.x)-2.53125);
+          float tier=bulb.y-.016*d*d/(1.+.045*d);
+          vec3 violet=mix(vec3(.20,.55,1.),vec3(.68,.35,1.),fract(phase));
+          tint=waveTint(tint,violet,clamp((tier-2.42)/6.04,0.,1.));
+        }
         color=tint*fade*mix(lit*(.47+.21*cue.z),.97*cue.w,lamp);
         gl_Position=projectionMatrix*modelViewMatrix*vec4(point,1.);
       }

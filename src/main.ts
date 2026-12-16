@@ -43,6 +43,7 @@ import { ReplayChat } from './replay-chat'
 import { TabLight } from './tab-light'
 import { quietControls } from './quiet'
 import { Guide } from './guide'
+import { Preshow } from './preshow'
 import './controls.css'
 import './mobile.css'
 import './song-menu.css'
@@ -110,6 +111,8 @@ const audience = new AudienceChat(venue)
 const replay = new ReplayChat(player, audience)
 const tabLight = venue && new TabLight(venue, player, (track) => playlist.saveLights(track))
 let autoNext = true
+let encoreEnabled = true
+el('#stop-encore').onclick = () => venue?.stopEncore()
 const advancing = new Set<string>()
 const disposeQuiet = venue && quietControls(player, venue)
 if (venue) {
@@ -128,6 +131,7 @@ const failure = el('#playback-error')
 const nextVideo = () => playlist.next(new Set([player.song.id]))
 const controlsBar = transport(player, !!venue)
 const guide = new Guide(el('#venue'), () => player.state === 'playing')
+const preshow = new Preshow()
 function updateArtist() {
   const failed = player.state === 'error'
   const at = failed ? Math.floor(player.position) : player.track.start
@@ -140,6 +144,8 @@ function updateArtist() {
 let wasPlaying = false
 function updatePlayback() {
   const state = player.state
+  if (state === 'playing' || state === 'buffering') preshow.finish()
+  if (state !== 'ended') venue?.stopEncore()
   if (state === 'playing') {
     advancing.clear()
     if (!wasPlaying) guide.done(0)
@@ -166,7 +172,11 @@ function updatePlayback() {
   controlsBar.refresh()
 }
 player.onStatus = updatePlayback
-playback.onclick = () => player.toggle()
+function togglePlayback() {
+  if (!playback.disabled) preshow.finish()
+  player.toggle()
+}
+playback.onclick = togglePlayback
 skipVideo.onclick = () => {
   advancing.clear()
   notice('')
@@ -180,12 +190,20 @@ fromStart.onclick = () => {
 let stick = colors.藍紫
 let reduced = venue?.reduced ?? true
 document.body.classList.toggle('reduced', reduced)
-let pendingJoin = false
+let pendingJoin: { before: Room['self']; picked: boolean } | undefined
 let editing = false
 let opened = ''
 let previousFocus: HTMLElement | null = null
 let lastBroadcast = -Infinity
 document.body.style.setProperty('--stick', stick)
+if (venue) {
+  venue.palette.onChange = (color) => {
+    stick = color
+    document.body.style.setProperty('--stick', color)
+    refreshStickPicker()
+    if (!pendingJoin) room.setColor(color)
+  }
+}
 function cheer(key: Cheer) {
   const person = room.self ?? { id: '', name: t('訪客'), seat: 1, color: stick }
   react(venue, person, key, true, reduced)
@@ -221,7 +239,7 @@ function updateTrack() {
   room.selectStage(player.song.id)
   playlist.onSelection()
   nowPlaying()
-  document.body.style.setProperty('--stick', player.song.sticks ?? stick)
+  if (!venue) document.body.style.setProperty('--stick', player.song.sticks ?? stick)
   tabLight?.switchVideo()
   el('#venue').classList.toggle('portrait', !!player.song.portrait)
   updateChat(audience, player.song.chat ? player.song.id : undefined, !venue?.quiet)
@@ -240,8 +258,14 @@ function advance(skipFailedVideo = false) {
   if (opened === 'songs' && !contents.querySelector('#open-stream')) showPrograms()
 }
 player.onEnded = () => {
-  venue?.applaud()
-  advance()
+  if (venue && encoreEnabled && playlist.atEnd) {
+    venue.startEncore()
+    return
+  }
+  if (autoNext) {
+    venue?.applaud()
+    advance()
+  }
 }
 // Skip unavailable recordings only during continuous playback. An explicit
 // selection must stay put so the viewer can retry or open the source.
@@ -268,16 +292,22 @@ function updatePresence() {
       error.textContent = room.error.startsWith('All')
         ? t('座位已滿，仍可在此觀看。')
         : t('請輸入 1 至 16 個字的暱稱，避免使用特殊符號。')
-      pendingJoin = false
+      pendingJoin = undefined
     }
-    if (pendingJoin && user) {
-      pendingJoin = false
+    if (pendingJoin && user && user !== pendingJoin.before) {
+      const { picked } = pendingJoin
+      pendingJoin = undefined
       if (venue && !editing) {
         venue.view = 0
         el('#view span').textContent = t(views[0].name)
       }
-      stick = user.color
-      document.body.style.setProperty('--stick', player.song.sticks ?? stick)
+      if (venue) {
+        if (picked) venue.palette.choose(user.color)
+        else room.setColor(stick)
+      } else {
+        stick = user.color
+        document.body.style.setProperty('--stick', player.song.sticks ?? stick)
+      }
       closePanel()
       notice(
         editing
@@ -301,6 +331,9 @@ function applyLanguage() {
   el('#songs').title = t('開啟歌單')
   el('#cheers').ariaLabel = t('應援動作')
   el('#cheers').innerHTML = cheerButtons()
+  el('#encore strong').textContent = t('アンコール')
+  el('#stop-encore').textContent = t('停止安可')
+  preshow.localize()
   el('#view span').textContent = t(views[venue?.view ?? 0].name)
   el('#hide').ariaLabel = t('隱藏介面')
   el('#hide').title = t('隱藏介面') + ' (H)'
@@ -312,6 +345,7 @@ function applyLanguage() {
 }
 room.onChange = updatePresence
 applyLanguage()
+preshow.start()
 
 function seat(number: number) {
   return 'A-' + String(number).padStart(3, '0')
@@ -325,7 +359,7 @@ function closePanel() {
   panel.removeAttribute('aria-modal')
   el('[data-panel][aria-expanded="true"]')?.setAttribute('aria-expanded', 'false')
   contents.replaceChildren()
-  pendingJoin = false
+  pendingJoin = undefined
   opened = ''
   room.observe(false)
   // Queue edits can add or remove the only other playable video.
@@ -335,6 +369,34 @@ function closePanel() {
   layout.measure()
   previousFocus?.focus({ preventScroll: true })
 }
+function swatches(group: string, selected?: string) {
+  const radios = Object.entries(colors).map(([name, color]) => {
+    const gradient = color === colors.藍紫 ? `;background:linear-gradient(135deg,${blueEnd},${violetEnd})` : ''
+    return `<input name="${group}" type="radio" value="${color}" style="--swatch:${color}${gradient}"
+      aria-label="${t(name)}" title="${t(name)}" ${selected === color ? 'checked' : ''}>`
+  })
+  return `<div class="swatches">${radios.join('')}</div>`
+}
+function refreshStickPicker() {
+  const picker = contents.querySelector('#stick-picker')
+  if (!picker) return
+  for (const input of picker.querySelectorAll('input')) input.checked = input.value === venue!.palette.manual
+  picker.querySelector('button')!.ariaPressed = String(!venue!.palette.manual)
+}
+function mountStickPicker() {
+  const picker = el('#stick-picker')
+  picker.innerHTML = `<legend>${t('我的螢光棒')}</legend>
+    <button type="button">${t('跟隨全場')}</button>
+    ${swatches('personal-stick')}
+    <p class="fine">${t('手選顏色會保留到下次自動換色。')}</p>`
+  const choose = (color?: string) => {
+    venue!.palette.choose(color)
+    if (!reduced) venue!.wave()
+  }
+  picker.onchange = (e) => choose((e.target as HTMLInputElement).value)
+  picker.querySelector('button')!.onclick = () => choose()
+  refreshStickPicker()
+}
 function renderJoin() {
   editing = !!room.nickname
   contents.innerHTML = `
@@ -343,25 +405,7 @@ function renderJoin() {
       <input autocomplete="nickname" id="nickname" placeholder="${t('輸入暱稱')}" required maxlength="16" />
       <fieldset>
         <legend>${t('螢光棒顏色')}</legend>
-        <div class="swatches">${Object.entries(colors)
-          .map(
-            ([name, color]) =>
-              '<input name="color" type="radio" value="' +
-              color +
-              '" style="--swatch:' +
-              color +
-              (color === colors.藍紫
-                ? ';background:linear-gradient(135deg,' + blueEnd + ',' + violetEnd + ')'
-                : '') +
-              '" aria-label="' +
-              t(name) +
-              '" title="' +
-              t(name) +
-              '" ' +
-              (stick === color ? 'checked' : '') +
-              '>',
-          )
-          .join('')}</div>
+        ${swatches('color', Object.values(colors).includes(stick) ? stick : colors.藍紫)}
       </fieldset>
       <p>${t(room.solo ? '單人模式，暱稱和應援只在此分頁顯示。' : '同一場館的觀眾可以看見你的暱稱與應援動作。影片由每個人自行播放。')}</p>
       <p id="error" class="error" role="alert"></p>
@@ -373,6 +417,10 @@ function renderJoin() {
   el('#joinform button').prepend(createElement(Ticket))
   const name = el<HTMLInputElement>('#nickname')
   name.value = room.nickname
+  let picked = false
+  el('#joinform .swatches').onclick = (e) => {
+    if (e.target instanceof HTMLInputElement) picked = true
+  }
   el<HTMLFormElement>('#joinform').onsubmit = (e) => {
     e.preventDefault()
     if (!name.value.trim()) {
@@ -380,8 +428,8 @@ function renderJoin() {
       name.focus()
       return
     }
-    pendingJoin = true
-    const color = el<HTMLInputElement>('[name=color]:checked').value
+    pendingJoin = { before: room.self, picked }
+    const color = picked ? el<HTMLInputElement>('[name=color]:checked').value : stick
     if ((e as SubmitEvent).submitter?.id === 'local-seat') room.joinLocal(name.value, color)
     else room.join(name.value, color)
   }
@@ -462,6 +510,7 @@ function showPrograms() {
   playlist.mount(
     contents,
     (song, chapter) => {
+      preshow.finish()
       advancing.clear()
       const change = song.id !== player.song.id || song.entry !== player.song.entry
       if (chapter) player.selectChapter(song, chapter)
@@ -548,6 +597,7 @@ function preferences() {
   contents.innerHTML = `
     ${group('一般')}
     <label class="line" for="language">${t('語言')}<select id="language">${options}</select></label>
+    <label class="line">${t('開演前提醒')}<input id="enable-preshow" class="switch" type="checkbox" ${preshow.enabled ? 'checked' : ''}></label>
     ${
       venue
         ? `<label class="line">${t('沉靜模式')}<input id="quiet" class="switch" type="checkbox" aria-describedby="quiet-hint" ${venue.quiet ? 'checked' : ''}></label>
@@ -570,6 +620,10 @@ function preferences() {
     <label class="line">${t('CO2 與低霧')}<input id="smoke" class="switch" type="checkbox" aria-describedby="smoke-hint" ${venue.smoke ? 'checked' : ''}></label>
     <p class="fine" id="smoke-hint">${t('快歌在熱度條滿格與燈光突然變亮時噴 CO2，抒情歌鋪低霧，MC 時不放。開麥克風跟拍時，安靜後的重拍也會觸發。')}</p>
     ${group('應援節拍')}
+    <label class="line">${t('應援色波浪')}<input id="color-wave" class="switch" type="checkbox" ${venue.colorWave ? 'checked' : ''}></label>
+    <fieldset id="stick-picker"></fieldset>
+    <label class="line">${t('尾曲安可')}<input id="enable-encore" class="switch" type="checkbox" aria-describedby="encore-hint" ${encoreEnabled ? 'checked' : ''}></label>
+    <p class="fine" id="encore-hint">${t('最後一首結束後，按拍手加入安可。關閉安可時，連播會回到第一首。')}</p>
     <div id="rhythm"></div>
     ${group('顯示與舒適')}
     <label class="line">${t('舞台視差')}<input id="parallax" class="switch" type="checkbox" ${venue.parallax ? 'checked' : ''}></label>
@@ -612,9 +666,16 @@ function preferences() {
   el<HTMLInputElement>('#simple-controls').onchange = (e) =>
     player.setMinimal((e.target as HTMLInputElement).checked)
   el<HTMLInputElement>('#autonext').onchange = (e) => (autoNext = (e.target as HTMLInputElement).checked)
+  el<HTMLInputElement>('#enable-preshow').onchange = (e) => preshow.setEnabled((e.target as HTMLInputElement).checked)
   replay.mount(el('#replay-chat'))
   if (!venue) return
   venue.rhythm.mount(el('#rhythm'))
+  mountStickPicker()
+  el<HTMLInputElement>('#color-wave').onchange = (e) => (venue!.colorWave = (e.target as HTMLInputElement).checked)
+  el<HTMLInputElement>('#enable-encore').onchange = (e) => {
+    encoreEnabled = (e.target as HTMLInputElement).checked
+    if (!encoreEnabled) venue!.stopEncore()
+  }
   el<HTMLInputElement>('#quiet').onchange = (e) => (venue!.quiet = (e.target as HTMLInputElement).checked)
   const picker = el('#moods')
   tabLight?.render()
@@ -679,7 +740,7 @@ function openPanel(which: string) {
     songs: t('演出歌單'),
     views: t('切換視角'),
     prefs: t('場館設定'),
-    beat: t('螢光棒跟拍'),
+    beat: t('螢光棒顏色與節拍'),
   }
   el('#heading').textContent = titles[which]
   if (which === 'songs') el('#heading').prepend(createElement(ListMusic))
@@ -688,9 +749,10 @@ function openPanel(which: string) {
   room.observe(which === 'join')
   if (which === 'prefs') preferences()
   if (which === 'beat' && venue) {
-    contents.innerHTML = '<div id="rhythm"></div><p class="fine"></p>'
+    contents.innerHTML = '<fieldset id="stick-picker"></fieldset><div id="rhythm"></div><p class="fine"></p>'
+    mountStickPicker()
     venue.rhythm.mount(el('#rhythm'))
-    el('#contents .fine').textContent = t('重拍時一起抬手。沉靜模式每兩拍換邊。')
+    el('#contents > .fine').textContent = t('重拍時一起抬手。沉靜模式每兩拍換邊。')
   }
   if (which === 'songs') {
     // Size the popover before the playlist scrolls to the playing chapter.
@@ -764,7 +826,7 @@ document.addEventListener('keydown', (e) => {
     return
   if (!opened) {
     const key = e.key.toLowerCase()
-    if (key === 'k') player.toggle()
+    if (key === 'k') togglePlayback()
     if (key === 'j') el<HTMLButtonElement>('#rewind').click()
     if (key === 'l') el<HTMLButtonElement>('#forward').click()
   }
@@ -789,6 +851,7 @@ if (import.meta.hot)
     window.removeEventListener('popstate', restoreList)
     disposeCheers()
     guide.dispose()
+    preshow.dispose()
     controlsBar.dispose()
     disposeQuiet?.()
     playlist.unmount()

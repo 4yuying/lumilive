@@ -212,6 +212,9 @@ export class StagePlayer {
   private played = false
   private pendingSeek?: { target: number; deadline: number }
   private start = 0
+  // A replay can select the same object. A title edit can replace it
+  // without starting a new performance.
+  selection = 0
   song = initialSong()
   position = this.song.start
   chapter = chapterAt(this.song.id, this.position)
@@ -273,6 +276,8 @@ export class StagePlayer {
 
   private status(state: StagePlayer['state']) {
     if (this.state === state) return
+    // Replay from the native iframe can go straight back to buffering.
+    if (this.state === 'ended' && (state === 'buffering' || state === 'playing')) this.selection++
     this.state = state
     if (state === 'playing') this.played = true
     this.onStatus?.()
@@ -344,8 +349,10 @@ export class StagePlayer {
     }
     if (!this.ready || !this.player) return
     if (this.state === 'playing' || this.state === 'buffering') this.player.pauseVideo()
-    else if (this.state === 'ended') this.load()
-    else this.player.playVideo()
+    else if (this.state === 'ended') {
+      this.selection++
+      this.load()
+    } else this.player.playVideo()
   }
 
   get canStartOver() {
@@ -363,6 +370,7 @@ export class StagePlayer {
   // Only do this on request. The playlist, original link and excerpt survive.
   startOver() {
     if (!this.canStartOver) return
+    this.selection++
     this.song = { ...this.song, start: 0, end: undefined }
     this.played = false
     this.resume = true
@@ -420,6 +428,7 @@ export class StagePlayer {
   }
 
   change(song: Song) {
+    this.selection++
     const previousMinimal = this.minimal
     const rolling = this.state === 'ended' && this.player?.getPlayerState() === YT.PlayerState.PLAYING
     const reuse =
@@ -495,6 +504,7 @@ export class StagePlayer {
       this.change({ ...source, start: chapter.start })
       return
     }
+    if (this.chapter === chapter) this.selection++
     this.seek(chapter.start)
     this.updateLink(chapter.start)
     if (this.state !== 'playing') this.player.playVideo()
