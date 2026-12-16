@@ -1,0 +1,910 @@
+import assert from 'node:assert/strict'
+import { chromium } from 'playwright'
+import { createServer } from 'vite'
+import { checkSpeakers } from './speakers.mjs'
+import { personalPlaylist } from './playlist.mjs'
+
+const server = await createServer({
+  envDir: false,
+  define: { 'import.meta.env.VITE_GOOGLE_CLIENT_ID': '""' },
+  server: { host: 'localhost', port: 0, open: false },
+})
+await server.listen()
+const url = 'http://localhost:' + server.httpServer.address().port
+const browser = await chromium.launch({
+  channel: 'chromium',
+  args: ['--enable-unsafe-swiftshader', '--mute-audio'],
+})
+const errors = []
+async function visit(width, height, isMobile = false, hash = '#qKUB-P6qfAU') {
+  const page = await browser.newPage({ viewport: { width, height }, isMobile, hasTouch: isMobile })
+  page.setDefaultTimeout(12000)
+  page.on('pageerror', (e) => errors.push(e.message))
+  page.on('console', (m) => {
+    if (m.text().includes('THREE.WebGLProgram: Shader Error')) errors.push(m.text())
+  })
+  // Exercise the local room independently of network conditions or ads.
+  await page.route(/https:\/\/www\.youtube\.com\//, (r) => r.abort())
+  await page.goto(url + hash, { waitUntil: 'domcontentloaded' })
+  await page.waitForSelector('#cheers .bubble')
+  assert.equal(await page.locator('#venue.flat').count(), 0, 'WebGL venue is active')
+  return page
+}
+async function mockPlayer(page, seconds) {
+  // Exercise the same callbacks as the official player without depending
+  // on live playback, third-party cookies or a particular stream.
+  await page.evaluate((initialTime) => {
+    window.YT = {
+      PlayerState: { PLAYING: 1, PAUSED: 2, ENDED: 0, BUFFERING: 3, CUED: 5 },
+      Player: class {
+        constructor(id, { events }) {
+          window.mockPlayer = this
+          this.frame = document.getElementById(id)
+          this.fail = (data) => events.onError({ data, target: this })
+          this.seconds = Number(new URL(this.frame.src).searchParams.get('start') ?? initialTime)
+          this.seeks = []
+          this.state = 2
+          this.update = (state) => {
+            this.state = state
+            events.onStateChange({ data: this.state, target: this })
+          }
+          events.onReady({ target: this })
+        }
+        playVideo() {
+          this.update(1)
+        }
+        pauseVideo() {
+          this.update(2)
+        }
+        destroy() {
+          this.frame.remove()
+        }
+        loadVideoById(song) {
+          window.loaded = song.videoId
+          if (window.refuseVideo === song.videoId) return this.fail(150)
+          this.seconds = song.startSeconds ?? 0
+          this.playVideo()
+        }
+        getIframe() {
+          return this.frame
+        }
+        seekTo(time) {
+          this.seeks.push(time)
+          this.seconds = time
+        }
+        getPlayerState() {
+          return this.state
+        }
+        getCurrentTime() {
+          return this.seconds
+        }
+      },
+    }
+    window.onYouTubeIframeAPIReady()
+  }, seconds)
+}
+async function quietPhone() {
+  const page = await visit(390, 844, true, '')
+  assert.match(await page.getAttribute('#ytstage', 'src'), /embed\/88dUBcRyO8w/)
+  await page.tap('#login')
+  assert.equal(await page.locator('.swatches input').count(), 7)
+  assert.equal(await page.getAttribute('.swatches input:checked', 'aria-label'), '藍紫')
+  await page.tap('#close')
+  await page.tap('#settings')
+  assert.ok(await page.isChecked('#quiet'))
+  assert.ok(await page.isChecked('#simple-controls'))
+  assert.ok(await page.isChecked('#autonext'))
+  assert.match(await page.getAttribute('#ytstage', 'src'), /controls=0.*disablekb=1.*fs=0/)
+  await page.tap('#close')
+  await mockPlayer(page, 20)
+  assert.equal(await page.getAttribute('#playback', 'aria-label'), '播放')
+  await page.tap('#playback')
+  assert.equal(await page.getAttribute('#playback', 'aria-label'), '暫停')
+  const frame = await page.locator('#ytstage').elementHandle()
+  const before = await frame.boundingBox()
+  await page.waitForSelector('#venue.resting')
+  await page.locator('header').waitFor({ state: 'hidden' })
+  assert.deepEqual(await frame.boundingBox(), before, 'quiet mode keeps the stage fixed')
+  await page.touchscreen.tap(8, 535)
+  await page.waitForSelector('header:visible')
+  assert.equal(await page.isVisible('#show'), false)
+  await page.tap('[data-kind=star]')
+  await page.locator('[data-kind=star].flash').waitFor({ state: 'detached' })
+  assert.equal(await page.locator('#fx .pop').count(), 0, 'no floating stickers on the 3D star wave')
+  await page.tap('[data-kind=wave]')
+  await page.waitForSelector('#penlight:visible')
+  await page.setViewportSize({ width: 844, height: 390 })
+  await page.waitForFunction(() => {
+    const box = document.querySelector('#ytstage').getBoundingClientRect()
+    return box.width >= 356 && Math.abs(box.left + box.right - innerWidth) <= 1
+  })
+  assert.ok(await frame.evaluate((el) => el.isConnected))
+  await validate(page, 'landscape phone after waking')
+  await page.waitForSelector('#venue.resting')
+  await page.keyboard.press('k')
+  await page.waitForSelector('footer:visible')
+  assert.ok(await page.isHidden('#show'))
+  await page.setViewportSize({ width: 360, height: 640 })
+  await page.waitForFunction(() => {
+    const box = document.querySelector('#ytstage').getBoundingClientRect()
+    return Math.abs(box.left + box.right - innerWidth) <= 1
+  })
+  assert.ok((await frame.boundingBox()).width >= 356, 'avoid letterboxing on 360px phones')
+  await validate(page, 'narrow phone after pausing')
+  await page.tap('#settings')
+  await page.tap('#simple-controls')
+  await page.tap('#close')
+  assert.equal(await page.locator('#ytstage').count(), 1)
+  assert.ok(!(await frame.evaluate((el) => el.isConnected)))
+  assert.match(await page.getAttribute('#ytstage', 'src'), /controls=1.*disablekb=0.*fs=1.*start=20/)
+  assert.equal(await page.getAttribute('#playback', 'data-state'), 'paused')
+  await page.tap('#playback')
+  await page.tap('#settings')
+  await page.tap('#simple-controls')
+  await page.tap('#close')
+  assert.match(await page.getAttribute('#ytstage', 'src'), /controls=0.*disablekb=1.*start=20/)
+  assert.equal(await page.getAttribute('#playback', 'data-state'), 'playing')
+  await page.evaluate(() => window.mockPlayer.update(window.YT.PlayerState.ENDED))
+  await page.waitForFunction(() => window.loaded === 'E_DAFCbFGzs')
+  assert.equal(await page.textContent('#title'), 'IRIS OUT')
+  assert.equal(await page.getAttribute('#playback', 'data-state'), 'playing')
+  await page.evaluate(() => window.mockPlayer.pauseVideo())
+  await page.tap('#settings')
+  await page.uncheck('#autonext')
+  await page.tap('#close')
+  await page.tap('#playback')
+  await page.evaluate(() => window.mockPlayer.update(window.YT.PlayerState.ENDED))
+  assert.equal(await page.getAttribute('#playback', 'aria-label'), '重新播放')
+  await page.tap('#playback')
+  assert.equal(await page.evaluate(() => window.loaded), 'E_DAFCbFGzs')
+  assert.equal(await page.getAttribute('#playback', 'data-state'), 'playing')
+  await page.tap('#playback')
+  await page.tap('#follow')
+  assert.equal(await page.getAttribute('#follow', 'aria-expanded'), 'true')
+  assert.equal(await page.isChecked('#mic'), false)
+  await page.tap('#close')
+  assert.equal(await page.getAttribute('#follow', 'aria-expanded'), 'false')
+  await page.close()
+}
+async function assertConcertSource(page, start = 0) {
+  const source = new URL(await page.getAttribute('#ytstage', 'src'))
+  assert.equal(source.pathname, '/embed/E_DAFCbFGzs')
+  assert.equal(Number(source.searchParams.get('start')), start)
+  assert.ok(!source.searchParams.has('end'), 'the concert keeps playing after IRIS OUT')
+}
+async function concertChapters() {
+  const page = await visit(1024, 768, false, '#E_DAFCbFGzs')
+  await assertConcertSource(page)
+  await mockPlayer(page, 0)
+  const frame = await page.locator('#ytstage').elementHandle()
+  const side = () => page.locator('#spill').evaluate((el) => el.style.getPropertyValue('--side'))
+  const expectTitle = (name) =>
+    page.waitForFunction((title) => document.querySelector('#title').textContent === title, name)
+  // Normal playback crosses chapter boundaries without a player state event.
+  async function at(seconds, title) {
+    await page.evaluate((time) => (window.mockPlayer.seconds = time), seconds)
+    await expectTitle(title)
+  }
+  await page.click('#playback')
+  await at(0, 'IRIS OUT')
+  await at(152, 'ののの音々ネ！')
+  await at(362, 'MC')
+  await at(411, 'ロクデナシテンシ')
+  await at(590, 'HYPE SEEKER')
+  await at(769, 'Princess Viral')
+
+  // Pause to bring back the controls even if quiet mode hid them. A seek
+  // while paused changes the picture, but buffering holds the last frame.
+  await page.evaluate(() => window.mockPlayer.pauseVideo())
+  await at(12, 'IRIS OUT')
+  const intro = await side()
+  assert.ok(intro)
+  await page.evaluate(async () => {
+    window.mockPlayer.update(window.YT.PlayerState.BUFFERING)
+    window.mockPlayer.seconds = 590
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+  })
+  assert.equal(await page.textContent('#title'), 'IRIS OUT')
+  assert.equal(await side(), intro)
+  await page.evaluate(() => window.mockPlayer.pauseVideo())
+  await expectTitle('HYPE SEEKER')
+  await at(51, 'IRIS OUT')
+  assert.notEqual(await side(), intro, 'the stage picks up the new lighting within the same song')
+  await at(590, 'HYPE SEEKER')
+  await page.click('#songs')
+  const weekend = page.locator('.chapters[data-video="E_DAFCbFGzs"]')
+  assert.equal(await weekend.locator('[data-chapter="590"]').getAttribute('aria-current'), 'true')
+  await weekend.locator('[data-chapter="411"]').click()
+  await expectTitle('ロクデナシテンシ')
+  assert.deepEqual(await page.evaluate(() => window.mockPlayer.seeks), [411])
+  await page.click('#playback')
+  await page.click('#rewind')
+  await expectTitle('MC')
+  await page.click('#forward')
+  await expectTitle('ロクデナシテンシ')
+  await page.waitForFunction(() => document.querySelector('#duration').textContent === '16:58')
+  await page.locator('#progress').evaluate((input) => {
+    input.value = '612'
+    input.dispatchEvent(new Event('input'))
+    input.value = '800'
+    input.dispatchEvent(new Event('input'))
+  })
+  assert.equal(await page.textContent('#elapsed'), '13:20')
+  assert.deepEqual(await page.evaluate(() => window.mockPlayer.seeks), [411, 401, 411])
+  await page.locator('#progress').dispatchEvent('change')
+  await expectTitle('Princess Viral')
+  assert.equal(await page.getAttribute('#playback', 'data-state'), 'paused')
+  assert.deepEqual(await page.evaluate(() => window.mockPlayer.seeks), [411, 401, 411, 800])
+  assert.ok(
+    await frame.evaluate((el) => el === document.querySelector('#ytstage')),
+    'seeking reuses the player',
+  )
+  await page.keyboard.press('j')
+  await page.keyboard.press('l')
+  assert.deepEqual(await page.evaluate(() => window.mockPlayer.seeks.slice(-2)), [790, 800])
+  // A delayed iframe may keep returning its last clock value after a seek.
+  await page.evaluate(() => {
+    window.mockPlayer.seekTo = () => {}
+  })
+  await page.click('#songs')
+  await weekend.locator('[data-chapter="590"]').click()
+  await page.waitForTimeout(300)
+  assert.equal(await page.textContent('#title'), 'HYPE SEEKER')
+  await page.evaluate(() => window.mockPlayer.fail(5))
+  assert.equal(await page.getAttribute('#playback', 'aria-label'), '重試播放')
+  assert.equal(await page.innerText('#playback-error'), '播放中斷')
+  assert.ok(await page.isHidden('#progress'))
+  assert.ok(await page.isVisible('#skip-video'))
+  assert.ok(await page.isVisible('#from-start'))
+  assert.match(await page.getAttribute('#artist', 'href'), /t=590s/)
+  await page.click('#playback')
+  await assertConcertSource(page, 590)
+  assert.equal(await page.getAttribute('#playback', 'data-state'), 'playing')
+  assert.ok(await page.isHidden('#from-start'))
+  await page.evaluate(() => window.mockPlayer.fail(5))
+  const bookmark = page.url()
+  await page.click('#from-start')
+  assert.equal(page.url(), bookmark)
+  assert.equal(await page.textContent('#title'), 'IRIS OUT')
+  assert.ok(!new URL(await page.getAttribute('#ytstage', 'src')).searchParams.has('start'))
+  await page.evaluate(() => window.mockPlayer.fail(150))
+  assert.ok(await page.isHidden('#from-start'))
+  assert.equal(await page.innerText('#playback-error'), '嵌入受限')
+  assert.match(await page.getAttribute('#artist', 'href'), /youtube\.com\/watch\?v=E_DAFCbFGzs/)
+  await page.click('#settings')
+  await page.uncheck('#autonext')
+  await page.click('#close')
+  await page.click('#skip-video')
+  assert.equal(await page.evaluate(() => window.loaded), '9AmTzWOnS3U')
+  assert.ok(await page.isHidden('#skip-video'))
+  assert.ok(await page.isHidden('#playback-error'))
+  assert.ok(await page.isVisible('#progress'))
+  await page.close()
+}
+async function weekendTenChapters() {
+  const page = await visit(390, 844, true, '#9AmTzWOnS3U')
+  const source = new URL(await page.getAttribute('#ytstage', 'src'))
+  assert.equal(source.pathname, '/embed/9AmTzWOnS3U')
+  assert.ok(!source.searchParams.has('end'))
+  await mockPlayer(page, 0)
+  assert.equal(await page.textContent('#duration'), '18:15')
+  assert.equal(await page.textContent('#title'), '絶対零度')
+  await validate(page, 'Weekend 10 portrait phone')
+  const frame = await page.locator('#ytstage').elementHandle()
+  const list = page.locator('.chapters[data-video="9AmTzWOnS3U"]')
+  await page.tap('#songs')
+  assert.equal(await page.getAttribute('[data-group=stage]', 'aria-pressed'), 'true')
+  assert.deepEqual((await page.locator('.choice strong').allTextContents()).slice(-2), [
+    'YouTube Music Weekend 12.0',
+    'YouTube Music Weekend 10.0',
+  ])
+  assert.equal(await list.locator('[data-chapter]').count(), 5)
+  assert.equal(await list.locator('[aria-current=true]').getAttribute('data-chapter'), '0')
+  const palette = new Set()
+  for (const [seconds, title] of [
+    [0, '絶対零度'],
+    [195, 'アルテマ'],
+    [469, 'あいつら全員同窓会'],
+    [725, 'ロクデナシテンシ'],
+    [904, 'HYPE SEEKER'],
+  ]) {
+    await list.locator('[data-chapter="' + seconds + '"]').tap()
+    assert.equal(await page.evaluate(() => window.mockPlayer.seconds), seconds)
+    assert.equal(await page.textContent('#title'), title)
+    await page.evaluate(() => window.mockPlayer.pauseVideo())
+    await page.waitForFunction(
+      (previous) => {
+        const spill = document.querySelector('#spill').style.getPropertyValue('--side')
+        return spill && !previous.includes(spill)
+      },
+      [...palette],
+    )
+    palette.add(await page.locator('#spill').evaluate((el) => el.style.getPropertyValue('--side')))
+    await page.tap('#songs')
+    assert.equal(await list.locator('[aria-current=true]').getAttribute('data-chapter'), String(seconds))
+  }
+  await page.tap('#close')
+  await page.setViewportSize({ width: 844, height: 390 })
+  // The viewport changes before ResizeObserver projects the stage.
+  await page.waitForFunction(() => {
+    const box = document.querySelector('#ytstage').getBoundingClientRect()
+    return innerWidth === 844 && Math.abs(box.left + box.right - innerWidth) <= 1
+  })
+  await validate(page, 'Weekend 10 landscape phone')
+  assert.ok(await frame.evaluate((el) => el.isConnected))
+  await page.tap('#songs')
+  await page.tap('[data-group=other]')
+  await page.tap('#use-current')
+  assert.equal(await page.inputValue('#stream-section'), '904')
+  await page.selectOption('#stream-section', '195')
+  await page.fill('#stream-title', 'アルテマ LIVE')
+  await page.tap('#play-track')
+  assert.match(page.url(), /#live\/landscape\/9AmTzWOnS3U\?t=195&end=469/)
+  assert.equal(await page.getAttribute('#progress', 'max'), '274')
+  assert.equal(await page.textContent('#title'), 'アルテマ LIVE')
+  const bookmark = page.url()
+  await page.evaluate(() => window.mockPlayer.fail(5))
+  assert.ok(await page.isHidden('#skip-video'), 'a one-video queue cannot skip to a different video')
+  assert.match(await page.textContent('#artist'), /YouTube 3:15/)
+  assert.match(await page.getAttribute('#artist', 'href'), /9AmTzWOnS3U&t=195s$/)
+  await validate(page, 'Weekend 10 recovery controls')
+  await page.tap('#from-start')
+  assert.equal(page.url(), bookmark)
+  assert.equal(await page.textContent('#title'), '絶対零度')
+  assert.equal(await page.textContent('#duration'), '18:15')
+  await page.tap('#songs')
+  assert.match(await page.locator('.queue-item.selected small').textContent(), /3:15–7:49/)
+  assert.equal(await page.locator('.queue-item.selected strong').textContent(), 'アルテマ LIVE')
+  await page.tap('[data-action=more]')
+  await page.tap('[data-action=edit]')
+  await page.check('[name=sticks][value="#73f7ce"]')
+  await page.tap('#play-track')
+  await page.tap('#close')
+  assert.equal(await page.textContent('#title'), '絶対零度')
+  assert.equal(await page.textContent('#duration'), '18:15')
+  assert.match(page.url(), /t=195&end=469&sticks=73f7ce/)
+  await page.evaluate(() => (window.mockPlayer.seconds = 196))
+  await page.waitForFunction(() => document.querySelector('#title').textContent === 'アルテマ LIVE')
+  await page.evaluate(() => (window.mockPlayer.seconds = 470))
+  await page.waitForFunction(() => document.querySelector('#title').textContent === 'あいつら全員同窓会')
+  await page.close()
+}
+async function newConcerts() {
+  const page = await visit(1280, 900, false, '#N6iEdW5cpzk')
+  // Before the API binds, starting a new video or chapter builds the embed URL.
+  async function source(id, start, title) {
+    const src = new URL(await page.getAttribute('#ytstage', 'src'))
+    assert.equal(src.pathname, '/embed/' + id)
+    assert.equal(Number(src.searchParams.get('start')), start)
+    assert.ok(!src.searchParams.has('end'))
+    assert.equal(await page.textContent('#title'), title)
+    assert.equal(await page.locator('#venue.portrait').count(), id === 'N6iEdW5cpzk' ? 1 : 0)
+    await validate(page, 'song ' + id)
+  }
+  await source('N6iEdW5cpzk', 5992, 'きゅうくらりん')
+  await page.click('#songs')
+  await page.click('[data-group="horizontal"]')
+  await page.locator('.choice').filter({ hasText: '70万人耐久' }).click()
+  await source('tIBG9ymUNFU', 3908, 'ひゅるりらぱっぱ')
+  for (const [id, start, title] of [
+    ['N6iEdW5cpzk', 5992, 'きゅうくらりん'],
+    ['tIBG9ymUNFU', 3822, 'ひゅるりらぱっぱ'],
+    ['i9igSuaWcE4', 833, '不可幸力'],
+    ['Gv52cL0bmTk', 990, '長く短い祭'],
+    ['2nFCvxTjr-Q', 5578, 'Princess Viral'],
+  ]) {
+    await page.click('#songs')
+    await page.click(id === 'N6iEdW5cpzk' ? '[data-group="vertical"]' : '[data-group="horizontal"]')
+    const chapters = page.locator(`.chapters[data-video="${id}"]`)
+    await chapters.locator('summary').click()
+    await chapters.locator(`[data-chapter="${start}"]`).click()
+    await source(id, start, title)
+  }
+
+  // Once bound, the player switches via loadVideoById without updating iframe.src.
+  await mockPlayer(page, 0)
+  await page.click('#playback')
+  await page.evaluate(() => window.mockPlayer.update(window.YT.PlayerState.ENDED))
+  await page.waitForFunction(() => window.loaded === 'qKUB-P6qfAU')
+  assert.equal(await page.evaluate(() => window.mockPlayer.seconds), 358)
+  assert.equal(await page.textContent('#title'), '残響散歌')
+  await page.evaluate(() => {
+    window.refuseVideo = 'DD882w-CWFI'
+    window.mockPlayer.update(window.YT.PlayerState.ENDED)
+  })
+  await page.waitForFunction(() => window.loaded === 'N6iEdW5cpzk')
+  assert.equal(await page.textContent('#title'), 'きゅうくらりん')
+  await replayChat(page)
+  await page.close()
+}
+async function replayChat(page) {
+  await page.evaluate(() => window.mockPlayer.pauseVideo())
+  await page.click('#songs')
+  await page.click('[data-group="vertical"]')
+  await page.locator('.choice').filter({ hasText: '今宵歌い狂う' }).click()
+  assert.equal(await page.evaluate(() => window.loaded), 'N6iEdW5cpzk')
+  await page.evaluate(() => window.mockPlayer.pauseVideo())
+  await page.click('#settings')
+  await page.uncheck('#quiet')
+  await page.click('.replay-chat > summary')
+  const messages = [
+    { time: 5992, author: 'Lumi', text: '<i>安可</i>' },
+    { time: 6002, author: 'Nova', text: '第二句' },
+    { time: 6130, author: 'Nova', text: '下一首' },
+  ]
+  const load = (videoId) =>
+    page.setInputFiles('#replay-file', {
+      name: 'replay.json',
+      mimeType: 'application/json',
+      buffer: Buffer.from(JSON.stringify({ videoId, messages })),
+    })
+  assert.equal(
+    await page.getAttribute('#replay-watch', 'href'),
+    'https://www.youtube.com/watch?v=N6iEdW5cpzk',
+  )
+  await load('tIBG9ymUNFU')
+  await page.waitForSelector('#replay-status.error')
+  assert.ok(await page.isHidden('#replay-remove'))
+  await load('N6iEdW5cpzk')
+  await page.waitForSelector('#replay-remove')
+  assert.match(await page.textContent('#replay-status'), /3/)
+  await page.click('#close')
+
+  const bubbles = page.locator('#audience-chat .remark')
+  const first = bubbles.filter({ hasText: '安可' })
+  assert.equal(await bubbles.count(), 0, 'a paused player holds the first message')
+  await page.click('#playback')
+  await first.waitFor()
+  assert.equal(await first.locator('small').textContent(), '本機回放')
+  assert.equal(await first.locator('strong').textContent(), 'Lumi')
+  assert.equal(await first.locator('span').textContent(), messages[0].text)
+  assert.equal(await first.locator('i').count(), 0)
+  await page.click('#playback')
+  await page.click('#forward')
+  await first.waitFor({ state: 'detached' })
+  assert.equal(await bubbles.count(), 0, 'a paused seek clears old speech and waits for playback')
+  await page.click('#playback')
+  await bubbles.filter({ hasText: '第二句' }).waitFor()
+  await page.click('#rewind')
+  await first.waitFor()
+  assert.equal(await bubbles.count(), 1, 'rewinding can show the same message again')
+  await page.click('#songs')
+  await page.click('.chapters[data-video="N6iEdW5cpzk"] [data-chapter="6130"]')
+  await bubbles.filter({ hasText: '下一首' }).waitFor()
+  assert.deepEqual(await page.evaluate(() => window.mockPlayer.seeks), [6002, 5992, 6130])
+
+  await page.click('#songs')
+  await page.click('[data-group="horizontal"]')
+  await page.locator('.choice').filter({ hasText: '70万人耐久' }).click()
+  assert.equal(await page.evaluate(() => window.loaded), 'tIBG9ymUNFU')
+  assert.equal(await bubbles.count(), 0)
+  await page.click('#settings')
+  await page.click('.replay-chat > summary')
+  assert.equal(
+    await page.getAttribute('#replay-watch', 'href'),
+    'https://www.youtube.com/watch?v=tIBG9ymUNFU',
+  )
+  assert.equal(await page.textContent('#replay-status'), '')
+  assert.ok(await page.isHidden('#replay-remove'))
+  await load('tIBG9ymUNFU')
+  await page.click('#replay-remove')
+  assert.equal(await page.textContent('#replay-status'), '')
+  assert.ok(await page.isHidden('#replay-remove'))
+  await page.check('#replay-follow')
+  await page.setInputFiles('#replay-file', [
+    {
+      name: 'live.csv',
+      mimeType: 'text/csv',
+      buffer: Buffer.from('videoId,time,author,text\ntIBG9ymUNFU,1:05:08,夏,橫場'),
+    },
+    {
+      name: 'vertical.json',
+      mimeType: 'application/json',
+      buffer: Buffer.from(JSON.stringify({ videoId: 'N6iEdW5cpzk', messages })),
+    },
+  ])
+  await page.waitForSelector('#replay-clear')
+  assert.match(await page.textContent('#replay-status'), /2 部/)
+  await page.click('#close')
+  await page.click('#songs')
+  await page.click('[data-group="vertical"]')
+  await page.locator('.choice').filter({ hasText: '今宵歌い狂う' }).click()
+  await first.waitFor()
+  assert.equal(await bubbles.count(), 1)
+  await page.click('#songs')
+  await page.click('[data-group="horizontal"]')
+  await page.locator('.choice').filter({ hasText: '70万人耐久' }).click()
+  await bubbles.filter({ hasText: '橫場' }).waitFor()
+  assert.equal(await bubbles.count(), 1)
+  await page.click('#settings')
+  await page.click('.replay-chat > summary')
+  await page.click('#replay-clear')
+  assert.equal(await page.textContent('#replay-status'), '')
+  assert.equal(await bubbles.count(), 0)
+}
+async function join(page, name, color) {
+  await page.click('#login')
+  await page.fill('#nickname', name)
+  await page.click('input[value="' + color + '"]')
+  await page.click('#joinform button')
+  await page.locator('#login.joined').waitFor()
+  assert.equal(await page.textContent('#login'), name)
+}
+async function checkActions(page) {
+  // Count local effects independently of the server. Long presses must
+  // stop on release and cancellation, with no extra click on pointerup.
+  const claps = page.locator('[data-kind=clap]')
+  await page.evaluate(() => {
+    window.claps = 0
+    const effects = document.querySelector('#fx')
+    window.actions = new MutationObserver((changes) => {
+      for (const change of changes)
+        for (const node of change.addedNodes) if (node.classList?.contains('spark')) window.claps++
+    })
+    window.actions.observe(effects, { childList: true })
+  })
+  const count = () => page.evaluate(() => window.claps)
+  await claps.click()
+  const once = await count()
+  assert.ok(once > 0)
+  await claps.hover()
+  await page.mouse.down()
+  await page.waitForFunction((n) => window.claps >= n * 3, once)
+  const beforeRelease = await count()
+  await page.mouse.up()
+  await page.waitForTimeout(800)
+  assert.equal(await count(), beforeRelease, 'a held clap stops when released')
+  assert.ok(!(await claps.evaluate((b) => b.classList.contains('holding'))))
+  await page.mouse.down()
+  await page.mouse.move(9, 9)
+  await page.mouse.up()
+  assert.equal(await count(), beforeRelease, 'moving off a pending long press cancels it')
+  await page.keyboard.down('3')
+  await page.waitForFunction(() => !!document.querySelector('[data-kind=clap].holding'))
+  await page.keyboard.press('Escape')
+  await page.keyboard.up('3')
+  assert.ok(!(await claps.evaluate((b) => b.classList.contains('holding'))))
+  await page.evaluate(() => window.actions.disconnect())
+}
+async function validate(page, label) {
+  const issues = await page.evaluate(() => {
+    const screen = document.querySelector('#ytstage').getBoundingClientRect()
+    const venue = document.querySelector('#venue').getBoundingClientRect()
+    const issues = []
+    const spill = document.querySelector('#spill')
+    const edge = spill.getBoundingClientRect()
+    const glow = spill.querySelector('.floor-glow')
+    const floor = glow.getBoundingClientRect()
+    if (['left', 'right', 'top', 'bottom'].some((side) => edge[side] !== screen[side]))
+      issues.push('venue lights do not follow the player')
+    if (
+      floor.top !== screen.bottom ||
+      !floor.height ||
+      floor.left > screen.left ||
+      floor.right < screen.right ||
+      getComputedStyle(glow).pointerEvents !== 'none'
+    )
+      issues.push('floor glow missing, misaligned or blocking input')
+    if (document.querySelector('#venue.portrait')) {
+      for (const side of ['::before', '::after']) {
+        const wing = getComputedStyle(spill, side)
+        if (wing.content === 'none' || wing.maskImage === 'none' || !parseFloat(wing.width))
+          issues.push('portrait light missing ' + side)
+      }
+    }
+    if (
+      screen.width < 200 ||
+      screen.height < 200 ||
+      screen.left < venue.left ||
+      screen.top < venue.top ||
+      screen.right > venue.right + 1 ||
+      screen.bottom > venue.bottom + 1
+    )
+      issues.push('player outside viewport')
+    if (Math.abs(screen.left + screen.right - venue.left - venue.right) > 2)
+      issues.push('player not centred in the venue')
+    if (
+      document.querySelector('#venue.portrait') &&
+      screen.height >= 368 &&
+      screen.width * 16 !== screen.height * 9
+    )
+      issues.push('rounded portrait player can leave a black row')
+    if (!document.querySelector('#venue.portrait') && screen.width >= 368 && screen.width * 9 !== screen.height * 16)
+      issues.push('rounded landscape player can leave a black row')
+    const items = [
+      ...document.querySelectorAll(
+        'header button, footer button, #progress, .brand, #artist, #show, #live-chat, #chat-open',
+      ),
+    ].filter((b) => b.offsetWidth !== 0)
+    const hit = (a, b) =>
+      Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 &&
+      Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1
+    for (const item of items) {
+      const box = item.getBoundingClientRect()
+      if (hit(box, screen)) issues.push('overlaps video ' + item.outerHTML.slice(0, 50))
+      if (box.left < 0 || box.right > innerWidth + 1 || box.top < 0 || box.bottom > innerHeight + 1)
+        issues.push('outside viewport ' + item.outerHTML.slice(0, 50))
+      for (const second of items.slice(items.indexOf(item) + 1)) {
+        if (hit(box, second.getBoundingClientRect()))
+          issues.push('collision ' + item.outerHTML.slice(0, 40) + ' and ' + second.outerHTML.slice(0, 40))
+      }
+    }
+    return issues
+  })
+  if (issues.length) errors.push(label + ': ' + issues.join(' / '))
+}
+try {
+  const chart = await browser.newPage()
+  await chart.goto(url + '/spark.svg')
+  const samples = await chart.evaluate(async () => (await import('/tests/diffusion.mjs')).measureDiffusion())
+  await chart.close()
+  for (const sample of samples) {
+    assert.equal(sample.error, 0)
+    assert.ok(sample.floor < 110, 'blur the stage below every player')
+    assert.equal(sample.crowd, 255, 'keep the crowd sharp')
+    for (const wing of [sample.left, sample.right])
+      assert.ok(sample.portrait ? wing < 110 : wing === 255, 'blur only portrait wings')
+  }
+  await personalPlaylist(visit, mockPlayer)
+  await quietPhone()
+  await concertChapters()
+  await weekendTenChapters()
+  await newConcerts()
+  const a = await visit(1360, 858)
+  await checkActions(a)
+  const b = await visit(390, 844, true)
+  assert.match(await a.locator('iframe').getAttribute('src'), /qKUB-P6qfAU.*start=358.*end=552/)
+  assert.match(await a.locator('#artist').getAttribute('href'), /qKUB-P6qfAU&t=358s/)
+  await a.click('#view')
+  assert.equal(await a.inputValue('#lift'), '66')
+  await a.press('#lift', 'ArrowDown')
+  await a.click('#close')
+  await a.click('#view')
+  assert.equal(await a.inputValue('#lift'), '64')
+  await a.click('#close')
+  await a.click('[data-kind=wave]')
+  await a.waitForSelector('#penlight:visible')
+  await validate(a, 'first-person wave')
+  assert.ok(
+    await a.locator('#ytstage').evaluate((player) => {
+      const box = player.getBoundingClientRect()
+      return [box.left + 2, box.x + box.width / 2, box.right - 2].every((x) =>
+        [box.top + 2, box.y + box.height / 2, box.bottom - 2].every(
+          (y) => document.elementFromPoint(x, y) === player,
+        ),
+      )
+    }),
+    'the player and its controls remain accessible during a wave',
+  )
+  await join(a, 'Nova', '#ff79ad')
+  await join(b, '海星', '#73f7ce')
+  await b.click('#attendees')
+  await b.getByText('Nova', { exact: true }).waitFor()
+  assert.equal(await b.locator('.guest').count(), 2)
+  await b.click('#close')
+  await a.click('[data-kind=heart]')
+  await b.locator('.tag').filter({ hasText: 'Nova · 愛心' }).waitFor()
+  await b.tap('[data-kind=clap]')
+  await a.locator('.tag').filter({ hasText: '海星 · 拍手' }).waitFor()
+  await a.keyboard.press('h')
+  await a.click('#show')
+  await a.click('#settings')
+  const original = await a.locator('iframe').elementHandle()
+  for (const [code, name] of [
+    ['ja', '一人称'],
+    ['en', 'First person'],
+    ['ko', '1인칭'],
+    ['zh-Hant', '第一人稱'],
+  ]) {
+    await a.selectOption('#language', code)
+    assert.equal(await a.locator('html').getAttribute('lang'), code)
+    assert.equal(await a.textContent('#view span'), name)
+    assert.equal(await a.textContent('#login'), 'Nova')
+    assert.ok(await original.evaluate((el) => el.isConnected))
+  }
+  assert.equal(await a.isChecked('#mic'), false)
+  await a.evaluate(() => {
+    Object.defineProperty(navigator.mediaDevices, 'getUserMedia', {
+      value: async () => {
+        throw new DOMException('Test', 'NotAllowedError')
+      },
+    })
+  })
+  await a.click('#mic')
+  await a.getByText('無法使用麥克風，可改用手動打拍。').waitFor()
+  assert.equal(await a.isChecked('#mic'), false)
+  await a.evaluate(() => {
+    const now = performance.now.bind(performance)
+    let t = now()
+    performance.now = () => t
+    for (let i = 0; i < 4; i++) {
+      document.querySelector('#tap-tempo').click()
+      t += 500
+    }
+    performance.now = now
+  })
+  assert.equal(await a.textContent('#tempo'), '120 BPM')
+  assert.equal(await a.textContent('#follow span'), '120 BPM')
+  assert.ok(await a.isVisible('#beat-meter'))
+  await a.click('#reset-tempo')
+  assert.equal(await a.textContent('#follow span'), '跟拍')
+  assert.equal(await a.textContent('#tempo'), '171 BPM')
+  assert.ok(await a.isHidden('#beat-meter'))
+  assert.ok(await a.isChecked('[name=mood][value=auto]'))
+  await a.check('[name=mood][value=ice]')
+  await a.selectOption('#language', 'en')
+  assert.ok(await a.isChecked('[name=mood][value=ice]'))
+  await a.selectOption('#language', 'zh-Hant')
+  await a.click('#reduce')
+  await a.click('#ambient')
+  assert.ok(await a.isHidden('#moods'))
+  await a.keyboard.press('Escape')
+  await a.click('#songs')
+  await a.click('[data-group="stage"]')
+  await a.locator('.choice').filter({ hasText: 'IRIS OUT' }).click()
+  await assertConcertSource(a)
+  await a.click('#login')
+  await a.click('.secondary')
+  await b.click('#attendees')
+  assert.equal(await b.locator('.guest').count(), 1)
+  await b.click('#close')
+  for (const page of [a, b]) {
+    await page.click('#songs')
+    await page.click('[data-group="vertical"]')
+    await page.locator('.choice').filter({ hasText: '直式歌回' }).click()
+    assert.match(await page.locator('#ytstage').getAttribute('src'), /embed\/DD882w-CWFI/)
+    await page.waitForFunction(() => {
+      const { width, height } = document.querySelector('#ytstage').getBoundingClientRect()
+      return height >= 200 && Math.abs(width - (height * 9) / 16) <= 0.5
+    })
+    await validate(page, page === a ? 'portrait desktop' : 'portrait mobile')
+    await checkSpeakers(page, 'portrait ' + page.viewportSize().width)
+  }
+  assert.equal(await a.isVisible('#live-chat'), false, 'quiet entry leaves the stage at full width')
+  await a.click('#chat-toggle')
+  const chat = new URL(await a.locator('#chat-frame').getAttribute('src'))
+  assert.equal(chat.origin + chat.pathname, 'https://www.youtube.com/live_chat')
+  assert.equal(chat.searchParams.get('v'), 'DD882w-CWFI')
+  assert.equal(chat.searchParams.get('embed_domain'), new URL(url).hostname)
+  const frames = await a.locator('#ytstage, #chat-frame').elementHandles()
+  for (const close of ['#chat-close', '#chat-toggle']) {
+    await a.click(close)
+    assert.equal(await a.isVisible('#live-chat'), false)
+    await a.click('#chat-toggle')
+    assert.ok(await a.isVisible('#chat-frame'))
+    for (const frame of frames) assert.ok(await frame.evaluate((el) => el.isConnected))
+  }
+  assert.equal(await b.locator('#chat-frame').count(), 0)
+  assert.ok(await b.isVisible('#chat-open'))
+  assert.equal(await b.getAttribute('#chat-open', 'href'), 'https://www.youtube.com/watch?v=DD882w-CWFI')
+  assert.equal(await a.locator('#chat-login, script[src*="accounts.google"]').count(), 0)
+  await a.click('#chat-preview')
+  await a.locator('.remark').first().waitFor()
+  assert.equal(await a.locator('.remark small').first().textContent(), '預覽')
+  assert.equal(await a.isVisible('#live-chat'), false)
+  await a.click('#chat-toggle')
+  const mobilePlayer = await b.locator('#ytstage').elementHandle()
+  // The reduced-motion loop intentionally skips animation frames. A
+  // rotation must still refit the speakers at the same time as the iframe.
+  await b.tap('#settings')
+  await b.check('#reduce')
+  await b.tap('#close')
+  for (const [width, height] of [
+    [878, 822],
+    [626, 813],
+    [390, 844],
+    [844, 390],
+    [320, 568],
+    [667, 375],
+    [393, 852],
+  ]) {
+    await b.setViewportSize({ width, height })
+    await b.waitForFunction(() => {
+      const frame = document.querySelector('#ytstage').getBoundingClientRect()
+      return Math.abs(frame.left + frame.right - innerWidth) <= 1
+    })
+    await validate(b, 'portrait ' + width + 'x' + height)
+    await checkSpeakers(b, width + 'x' + height)
+    const { width: w, height: h, y } = await b.locator('#ytstage').boundingBox()
+    assert.equal(w * 16, h * 9, 'native player keeps exact 9:16')
+    if (width > height && height < 540) {
+      assert.ok(height - y - h > y, 'leave more space for the front of the stage than the ceiling')
+    }
+    assert.ok(await mobilePlayer.evaluate((el) => el.isConnected), 'rotation preserves the player')
+  }
+  await b.tap('#settings')
+  await b.uncheck('#reduce')
+  await b.selectOption('#language', 'ko')
+  await b.tap('#close')
+  await b.tap('#hide')
+  await b.tap('#show')
+  await validate(b, 'Korean phone controls')
+  await b.tap('#songs')
+  await b.tap('[data-group="other"]')
+  await b.fill('#stream-url', 'https://www.youtube.com.invalid/live/DD882w-CWFI')
+  await b.tap('#play-track')
+  assert.ok(await b.isVisible('#stream-error'))
+  await b.fill('#stream-url', 'https://www.youtube.com/live/abcdef12345?si=removed')
+  await b.selectOption('#stream-layout', 'landscape')
+  await b.tap('#play-track')
+  assert.equal(new URL(b.url()).hash, '#live/landscape/abcdef12345')
+  assert.match(await b.getAttribute('#ytstage', 'src'), /youtube\.com\/embed\/abcdef12345\?/)
+  assert.equal(await b.getAttribute('#chat-open', 'href'), 'https://www.youtube.com/watch?v=abcdef12345')
+  await b.reload({ waitUntil: 'domcontentloaded' })
+  await b.waitForSelector('#chat-open')
+  assert.equal(await b.locator('#venue.portrait').count(), 0)
+  assert.equal((await b.textContent('#artist')).trim(), 'YouTube')
+  await validate(b, 'custom horizontal live link')
+  await b.tap('#songs')
+  await b.tap('[data-group="other"]')
+  await b.tap('[data-action="add"]')
+  await b.fill('#stream-url', 'https://youtu.be/E_DAFCbFGzs?t=9m50s')
+  await b.tap('#play-track')
+  await assertConcertSource(b, 590)
+  await b.close()
+  await a.click('#songs')
+  await a.click('[data-group="horizontal"]')
+  await a.locator('.choice').filter({ hasText: '残響散歌' }).click()
+  await a.locator('#panel').waitFor({ state: 'hidden' })
+  assert.equal(new URL(a.url()).hash, '#qKUB-P6qfAU')
+  await a.locator('#chat-frame').waitFor({ state: 'detached' })
+  assert.match(await a.locator('#ytstage').getAttribute('src'), /embed\/qKUB-P6qfAU/)
+  assert.equal(await a.isVisible('#chat-toggle'), false)
+  await a.locator('#arena.studio').waitFor()
+  console.log('Two-way cheers, login, logout and settings passed.')
+  const viewports = [
+    [1440, 900],
+    [1280, 720],
+    [1024, 768],
+    [690, 622],
+    [921, 827],
+    [910, 610],
+    [820, 1180],
+    [772, 650],
+    [704, 465],
+    [640, 390],
+    [393, 852],
+    [366, 740],
+    [360, 640],
+    [320, 568],
+    [667, 375],
+    [480, 320],
+    [844, 390],
+  ]
+  for (const [w, h] of viewports) {
+    console.log('Testing', w, h)
+    await a.setViewportSize({ width: w, height: h })
+    for (const camera of [0, 1, 2, 3, 4, 5]) {
+      await a.locator('#view').press('Enter')
+      const options = a.locator('.choice')
+      assert.equal(await options.count(), 6, 'camera options')
+      // Chromium routes input to the cross-origin player in a different
+      // process. Let it commit the new hit-test region before the click.
+      await a.evaluate(
+        () =>
+          new Promise((done) =>
+            requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(() => done()))),
+          ),
+      )
+      assert.ok(
+        await a.evaluate(() => {
+          const screen = document.querySelector('#ytstage').getBoundingClientRect()
+          const panel = document.querySelector('#panel').getBoundingClientRect()
+          return screen.right <= panel.left + 1 || screen.bottom <= panel.top + 1
+        }),
+        'player and camera panel have separate interactive regions',
+      )
+      await options.nth(camera).click()
+      await a.locator('#panel').waitFor({ state: 'hidden' })
+      await a.waitForTimeout(150)
+      await validate(a, w + 'x' + h + ' camera ' + camera)
+    }
+  }
+  console.log(
+    `Room, language and rhythm controls checked. Player tested at ${viewports.length} sizes and 6 viewpoints.`,
+  )
+  assert.deepEqual(errors, [])
+} finally {
+  await browser.close()
+  await server.close()
+}

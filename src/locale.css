@@ -1,0 +1,19 @@
+#language {
+  min-width: 126px;
+  padding: 7px 10px;
+  border: 1px solid #ad9bff55;
+  border-radius: 10px;
+  font: inherit;
+  font-size: 14px;
+  color: inherit;
+  color-scheme: dark;
+  background: #24213b;
+  cursor: pointer;
+}
+#language:focus-visible {
+  outline: 2px solid #98efff;
+  outline-offset: 3px;
+}
+#rhythm:empty {
+  display: none;
+}

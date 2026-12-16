@@ -1,0 +1,694 @@
+import {
+  createElement,
+  UsersRound,
+  Settings,
+  UserRound,
+  Maximize,
+  Minimize,
+  EyeOff,
+  Eye,
+  Camera,
+  ArrowUpRight,
+  ChevronUp,
+  X,
+  Check,
+  Ticket,
+  AudioLines,
+  Play,
+  Pause,
+  RotateCcw,
+  SkipBack,
+  SkipForward,
+  LogOut,
+  type IconNode,
+} from 'lucide'
+import { StagePlayer, linkedSong, songs, watch } from './player'
+import { Playlist } from './playlist'
+import { timestamp, transport } from './transport'
+import { PlayerLayout } from './player-layout'
+import type { Mood } from './cues'
+import { Room, type Cheer } from './room'
+import { stickColors as colors, blueEnd, violetEnd } from './penlight-colors'
+import { Venue, views } from './venue'
+import { cheerButtons, react } from './reactions'
+import { cheerControls } from './cheer-controls'
+import { locale, languages, setLocale, t } from './i18n'
+import './style.css'
+import './locale.css'
+import { updateChat } from './live-chat'
+import { AudienceChat } from './audience-chat'
+import { ReplayChat } from './replay-chat'
+import { TabLight } from './tab-light'
+import { quietControls } from './quiet'
+import './controls.css'
+import './mobile.css'
+
+const el = <T extends HTMLElement = HTMLElement>(selector: string) => document.querySelector<T>(selector)!
+const icons: Record<string, IconNode> = {
+  users: UsersRound,
+  settings: Settings,
+  user: UserRound,
+  ticket: Ticket,
+  audio: AudioLines,
+  play: Play,
+  restart: SkipBack,
+  skip: SkipForward,
+  expand: Maximize,
+  hide: EyeOff,
+  show: Eye,
+  camera: Camera,
+  out: ArrowUpRight,
+  up: ChevronUp,
+  close: X,
+}
+for (const icon of document.querySelectorAll<HTMLElement>('[data-ico]'))
+  icon.replaceWith(createElement(icons[icon.dataset.ico!]))
+const room = new Room(undefined, false)
+const panel = el('#panel'),
+  contents = el('#contents'),
+  status = el('#status')
+const artist = el<HTMLAnchorElement>('#artist')
+let pendingMessage = 0
+function notice(text: string) {
+  status.textContent = text
+  clearTimeout(pendingMessage)
+  pendingMessage = window.setTimeout(() => (status.textContent = ''), 3000)
+}
+const player = new StagePlayer(el('#screen'), notice)
+const playlist = new Playlist(player)
+// A pasted playlist can change just the URL fragment. Treat that like
+// opening the link in a new tab, with no unexpected autoplay or sound.
+function followLink() {
+  const id = location.hash.slice(1).split('?')[0]
+  if (!id || linkedSong(location.hash) || songs.some((song) => song.id === id)) location.reload()
+}
+// Two independent playlists can start with exactly the same song and
+// therefore end up with the same fragment once their links are imported.
+const listKey = history.state?.queue?.key
+function restoreList(event: PopStateEvent) {
+  if (event.state?.queue && event.state.queue.key !== listKey) location.reload()
+}
+window.addEventListener('hashchange', followLink)
+window.addEventListener('popstate', restoreList)
+const layout = new PlayerLayout(el('#screen'))
+let venue: Venue | null = null
+try {
+  venue = new Venue(el('#arena'), layout, player, room)
+} catch (error) {
+  console.error(error)
+  el('#venue').classList.add('flat')
+  layout.onResize = () => layout.fit(player.song, 0.58)
+  notice(t('無法啟動 WebGL，已切換為一般播放。'))
+}
+const audience = new AudienceChat(venue)
+const replay = new ReplayChat(player, audience)
+const tabLight = venue && new TabLight(venue, player, (track) => playlist.saveLights(track))
+let autoNext = true
+const advancing = new Set<string>()
+const disposeQuiet = venue && quietControls(player, venue)
+const playback = el<HTMLButtonElement>('#playback')
+const fromStart = el<HTMLButtonElement>('#from-start')
+const skipVideo = el<HTMLButtonElement>('#skip-video')
+const failure = el('#playback-error')
+const nextVideo = () => playlist.next(new Set([player.song.id]))
+const controlsBar = transport(player, !!venue)
+function updateArtist() {
+  const failed = player.state === 'error'
+  const at = failed ? Math.floor(player.position) : player.track.start
+  const label = failed || (player.song.linked && !player.song.duration) ? 'YouTube' : '音ノ乃のの'
+  artist.href = watch(player.song, at)
+  artist.firstChild!.nodeValue = label + (failed && at ? ' ' + timestamp(at) : '') + ' '
+  artist.title = t('在 YouTube 觀看官方演出')
+}
+function updatePlayback() {
+  const state = player.state
+  if (state === 'playing') advancing.clear()
+  updateArtist()
+  const playing = state === 'playing' || state === 'buffering'
+  const ended = state === 'ended'
+  const failed = state === 'error'
+  playback.dataset.state = state
+  playback.disabled = state === 'loading'
+  fromStart.hidden = !player.canStartOver
+  el('#from-start span').textContent = t('從頭播')
+  fromStart.title = fromStart.ariaLabel = t('從影片開頭播放')
+  el('#rewind').hidden = el('#forward').hidden = failed
+  el('#progress').hidden = failed
+  failure.hidden = !failed
+  failure.textContent = player.failureLabel
+  skipVideo.hidden = !failed || !nextVideo()
+  skipVideo.title = skipVideo.ariaLabel = t('跳到下一支影片')
+  playback.ariaLabel = t(playing ? '暫停' : failed ? '重試播放' : ended ? '重新播放' : '播放')
+  playback.title = playback.ariaLabel + ' (K)'
+  playback.replaceChildren(createElement(playing ? Pause : ended || failed ? RotateCcw : Play))
+  controlsBar.refresh()
+}
+player.onStatus = updatePlayback
+playback.onclick = () => player.toggle()
+skipVideo.onclick = () => {
+  advancing.clear()
+  notice('')
+  advance(true)
+}
+fromStart.onclick = () => {
+  advancing.clear()
+  player.startOver()
+  updateTrack()
+}
+let stick = colors.藍紫
+let reduced = venue?.reduced ?? true
+document.body.classList.toggle('reduced', reduced)
+let pendingJoin = false
+let editing = false
+let opened = ''
+let previousFocus: HTMLElement | null = null
+let lastBroadcast = -Infinity
+document.body.style.setProperty('--stick', stick)
+function cheer(key: Cheer) {
+  const person = room.self ?? { id: '', name: t('訪客'), seat: 1, color: stick }
+  react(venue, person, key, true, reduced)
+  // Keep local feedback immediate even when the room is slow.
+  const now = performance.now()
+  if (room.self && !room.solo && now - lastBroadcast >= 125) {
+    room.cheer(key)
+    lastBroadcast = now
+  }
+}
+const disposeCheers = cheerControls(el('#cheers'), cheer, venue?.rhythm)
+room.onCheer = (person, kind) => {
+  if (person.id !== room.self?.id) react(venue, person, kind, false, reduced)
+}
+
+function nowPlaying() {
+  const title = player.displayTitle
+  el('#title').textContent = title
+  el('#songs').ariaLabel = title + ' · ' + t('開啟歌單')
+  updateArtist()
+  controlsBar.refresh()
+  for (const row of contents.querySelectorAll<HTMLButtonElement>('[data-chapter]')) {
+    const list = row.closest('details')
+    const active =
+      list?.dataset.video === player.song.id &&
+      list.dataset.entry === player.song.entry?.toString() &&
+      Number(row.dataset.chapter) === player.chapter?.start
+    row.setAttribute('aria-current', String(active))
+  }
+}
+player.onChapter = nowPlaying
+function updateTrack() {
+  room.selectStage(player.song.id)
+  playlist.onSelection()
+  nowPlaying()
+  document.body.style.setProperty('--stick', player.song.sticks ?? stick)
+  tabLight?.switchVideo()
+  el('#venue').classList.toggle('portrait', !!player.song.portrait)
+  updateChat(audience, player.song.chat ? player.song.id : undefined, !venue?.quiet)
+  replay.switchVideo()
+  layout.measure()
+}
+function advance(skipFailedVideo = false) {
+  if (!autoNext && !skipFailedVideo) return
+  const next = skipFailedVideo ? nextVideo() : playlist.next(advancing)
+  if (!next) return
+  if (!skipFailedVideo) advancing.add(next.id)
+  player.change(next)
+  if (venue) venue.mood = 'auto'
+  updateTrack()
+  // A transition should not discard a half-filled song or colour edit.
+  if (opened === 'songs' && !contents.querySelector('#open-stream')) showPrograms()
+}
+player.onEnded = () => {
+  venue?.applaud()
+  advance()
+}
+// Skip unavailable recordings only during continuous playback. An explicit
+// selection must stay put so the viewer can retry or open the source.
+player.onUnavailable = () => {
+  const failed = player.song
+  if (!advancing.has(failed.id)) return
+  window.setTimeout(() => {
+    if (player.song === failed && player.state === 'error' && advancing.has(failed.id)) advance()
+  }, 900)
+}
+function updatePresence() {
+  const amount = venue?.crowd.count ?? room.members.length
+  el('#count').textContent = amount.toLocaleString(locale())
+  el('#attendees').title = t('全場含虛擬觀眾，{0} 位已登入', room.members.length)
+  const user = room.self
+  el('#login span').textContent = user?.name ?? t('登入入場')
+  el('#login').classList.toggle('joined', !!user)
+  el('#login svg').replaceWith(createElement(user ? UserRound : Ticket))
+  el('#login').title = user ? t('我的座位') + ' · ' + seat(user.seat) : t('以暱稱登入')
+  venue?.crowd.setMembers(room.members)
+  if (opened === 'guests') renderGuests()
+  if (opened === 'join') {
+    const submit = el<HTMLButtonElement>('#joinform button')
+    submit.disabled = !room.connected
+    const error = el('#error')
+    error.textContent = !room.connected ? t('正在連線至觀眾席…') : ''
+    if (room.error) {
+      error.textContent = room.error.startsWith('All')
+        ? t('座位已滿，仍可在此觀看。')
+        : t('請輸入 1 至 16 個字的暱稱，避免使用特殊符號。')
+      pendingJoin = false
+    }
+    if (pendingJoin && user) {
+      pendingJoin = false
+      if (venue && !editing) {
+        venue.view = 0
+        el('#view span').textContent = t(views[0].name)
+      }
+      stick = user.color
+      document.body.style.setProperty('--stick', player.song.sticks ?? stick)
+      closePanel()
+      notice(
+        editing
+          ? t('已更新座位') + ' · ' + seat(user.seat)
+          : t('{0}，歡迎入場', user.name) + ' · ' + seat(user.seat),
+      )
+    }
+  }
+}
+function applyLanguage() {
+  document.documentElement.lang = locale()
+  document.title = t('LumiLive · 音ノ乃のの 應援場')
+  el('#arena').ariaLabel = t('可拖曳變換視角的 3D 演唱會觀眾席')
+  el('#attendees').ariaLabel = t('觀眾名單')
+  el('#settings').title = el('#settings').ariaLabel = t('設定')
+  el('#expand').title = el('#expand').ariaLabel = document.fullscreenElement ? t('退出全螢幕') : t('全螢幕')
+  controlsBar.localize()
+  updatePlayback()
+  el('#follow').hidden = !venue
+  venue?.rhythm.updateButton()
+  el('#cheers').ariaLabel = t('應援動作')
+  el('#cheers').innerHTML = cheerButtons()
+  el('#view span').textContent = t(views[venue?.view ?? 0].name)
+  el('#hide').ariaLabel = t('隱藏介面')
+  el('#hide').title = t('隱藏介面') + ' (H)'
+  el('#show').ariaLabel = t('顯示介面')
+  el('#show').title = t('顯示介面') + ' (H)'
+  el('#close').ariaLabel = t('關閉')
+  updateTrack()
+  updatePresence()
+}
+room.onChange = updatePresence
+applyLanguage()
+
+function seat(number: number) {
+  return 'A-' + String(number).padStart(3, '0')
+}
+function closePanel() {
+  panel.hidden = true
+  el('[data-panel][aria-expanded="true"]')?.setAttribute('aria-expanded', 'false')
+  contents.replaceChildren()
+  pendingJoin = false
+  opened = ''
+  room.observe(false)
+  // Queue edits can add or remove the only other playable video.
+  if (player.state === 'error') updatePlayback()
+  // The mobile sheet hides both toolbars. Restore the full stage geometry
+  // in this frame, before the new player becomes interactive.
+  layout.measure()
+  previousFocus?.focus({ preventScroll: true })
+}
+function renderGuests() {
+  const virtual = Math.max(0, (venue?.crowd.count ?? 0) - room.members.length)
+  const summary = document.createElement('p')
+  summary.textContent = t(
+    '已入場 {0} 人 · 虛擬觀眾 {1} 人',
+    room.members.length,
+    virtual.toLocaleString(locale()),
+  )
+  if (!room.connected) summary.textContent = t('正在連線至觀眾席…')
+  else if (room.section) summary.textContent += ' · ' + t('座區 {0}', room.section)
+  else if (room.solo) summary.textContent += ' · ' + t('單人模式')
+  contents.replaceChildren(summary)
+  for (const member of room.members) {
+    const guest = document.createElement('div')
+    guest.className = 'guest'
+    guest.innerHTML = '<b></b><span></span><small></small>'
+    guest.style.setProperty('--swatch', member.color)
+    guest.querySelector('span')!.textContent = member.name + (room.self?.id === member.id ? t('（你）') : '')
+    guest.querySelector('small')!.textContent = seat(member.seat)
+    contents.append(guest)
+  }
+  if (!room.self) {
+    const join = document.createElement('button')
+    join.className = 'primary'
+    join.textContent = t('登入入場')
+    join.onclick = () => openPanel('join')
+    contents.append(join)
+  }
+}
+function renderJoin() {
+  editing = !!room.nickname
+  contents.innerHTML = `
+    <form id="joinform">
+      <label for="nickname">${t('觀眾暱稱')}</label>
+      <input autocomplete="nickname" id="nickname" placeholder="${t('輸入暱稱')}" required maxlength="16" />
+      <fieldset>
+        <legend>${t('螢光棒顏色')}</legend>
+        <div class="swatches">${Object.entries(colors)
+          .map(
+            ([name, color]) =>
+              '<input name="color" type="radio" value="' +
+              color +
+              '" style="--swatch:' +
+              color +
+              (color === colors.藍紫
+                ? ';background:linear-gradient(135deg,' + blueEnd + ',' + violetEnd + ')'
+                : '') +
+              '" aria-label="' +
+              t(name) +
+              '" title="' +
+              t(name) +
+              '" ' +
+              (stick === color ? 'checked' : '') +
+              '>',
+          )
+          .join('')}</div>
+      </fieldset>
+      <p>${t(room.solo ? '單人模式，暱稱和應援只在此分頁顯示。' : '同一場館的觀眾可以看見你的暱稱與應援動作。影片由每個人自行播放。')}</p>
+      <p id="error" class="error" role="alert"></p>
+      <div class="seat-actions">
+        <button class="primary" type="submit">${editing ? t('儲存變更') : t('加入觀眾席')}</button>
+        ${editing ? '' : '<button id="local-seat" type="submit" class="secondary">' + t('只在本機入座') + '</button>'}
+      </div>
+    </form>`
+  el('#joinform button').prepend(createElement(Ticket))
+  const name = el<HTMLInputElement>('#nickname')
+  name.value = room.nickname
+  el<HTMLFormElement>('#joinform').onsubmit = (e) => {
+    e.preventDefault()
+    if (!name.value.trim()) {
+      el('#error').textContent = t('請先輸入暱稱。')
+      name.focus()
+      return
+    }
+    pendingJoin = true
+    const color = el<HTMLInputElement>('[name=color]:checked').value
+    if ((e as SubmitEvent).submitter?.id === 'local-seat') room.joinLocal(name.value, color)
+    else room.join(name.value, color)
+  }
+  if (editing) {
+    const leave = document.createElement('button')
+    leave.className = 'secondary'
+    leave.textContent = t('登出座位')
+    leave.prepend(createElement(LogOut))
+    leave.onclick = () => {
+      room.leave()
+      closePanel()
+      notice(t('已登出，可以繼續觀賞演出。'))
+    }
+    contents.append(leave)
+  }
+  updatePresence()
+  if (matchMedia('(pointer:fine)').matches) name.focus()
+}
+function choices(
+  items: { title: string; subtitle: string }[],
+  selected: number,
+  choose: (index: number) => void,
+) {
+  items.forEach(({ title, subtitle }, i) => {
+    const btn = document.createElement('button')
+    btn.className = 'choice' + (selected === i ? ' selected' : '')
+    btn.setAttribute('aria-pressed', String(selected === i))
+    btn.innerHTML =
+      '<em>0' + (i + 1) + '</em><div><strong>' + title + '</strong><small>' + subtitle + '</small></div>'
+    if (i === selected) btn.append(createElement(Check))
+    btn.onclick = () => {
+      choose(i)
+      closePanel()
+    }
+    contents.append(btn)
+  })
+}
+
+function showPrograms() {
+  playlist.mount(
+    contents,
+    (song, chapter) => {
+      advancing.clear()
+      const change = song.id !== player.song.id || song.entry !== player.song.entry
+      if (chapter) player.selectChapter(song, chapter)
+      else player.change(song)
+      if (venue && change) venue.mood = 'auto'
+      updateTrack()
+      closePanel()
+    },
+    () => {
+      if (venue) venue.mood = 'auto'
+      updateTrack()
+    },
+  )
+}
+const moods: Record<Mood, [string, string]> = {
+  auto: ['自動', 'conic-gradient(#79e7ff, #9875ff, #ff81bf, #ffd27d, #79e7ff)'],
+  violet: ['藍紫', `linear-gradient(135deg, ${blueEnd}, ${violetEnd})`],
+  ice: ['冰藍', '#66dbff'],
+  pink: ['粉紅', '#ff83bd'],
+  red: ['紅', '#ff525e'],
+  gold: ['暖金', '#ffc260'],
+  white: ['白光', '#fff'],
+}
+function moodPicker(selected: Mood, enabled: boolean) {
+  const swatches = Object.entries(moods)
+    .map(
+      ([value, [label, color]]) => `
+        <input type="radio" name="mood" value="${value}" style="--tone:${color}"
+          aria-label="${t(label)}" title="${t(label)}" ${value === 'auto' ? 'aria-describedby="mood-hint"' : ''}
+          ${value === selected ? 'checked' : ''}>`,
+    )
+    .join('')
+  return `<fieldset id="moods" ${enabled ? '' : 'hidden'}>
+    <legend>${t('場館色調')}<span id="mood-name" aria-hidden="true">${t(moods[selected][0])}</span></legend>
+    <div class="mood-swatches">${swatches}</div>
+    <p id="mood-hint" role="status" ${selected === 'auto' ? '' : 'hidden'}></p>
+    <button id="tab-light" type="button" class="secondary" aria-describedby="mood-hint" hidden></button>
+    <div id="light-notes" hidden>
+      <label class="line">${t('記下本場燈色')}<input type="checkbox" id="track-lights" class="switch" aria-describedby="light-note-hint"></label>
+      <p id="light-note-hint" class="fine">${t('只記下播放時的場館色號和時間。存到歌單後，分享連結可讓手機跟著換燈。')}</p>
+      <p id="light-length" class="fine"></p>
+      <div class="beat-line">
+        <button id="save-lights" type="button">${t('存到我的歌單')}</button>
+        <button id="clear-lights" type="button">${t('清除暫存')}</button>
+      </div>
+      <p id="light-saved" role="status" class="fine"></p>
+    </div>
+  </fieldset>`
+}
+function preferences() {
+  const options = Object.entries(languages)
+    .map(
+      ([code, name]) =>
+        `<option lang="${code}" value="${code}" ${locale() === code ? 'selected' : ''}>${name}</option>`,
+    )
+    .join('')
+  const channel = `<a href="${watch(player.song)}" target="_blank" rel="noopener">${player.song.linked ? 'YouTube' : t('音ノ乃のの的 YouTube 頻道')}</a>`
+  contents.innerHTML = `
+    <label class="line" for="language">${t('語言')}<select id="language">${options}</select></label>
+    ${
+      venue
+        ? `<label class="line">${t('沉靜模式')}<input id="quiet" class="switch" type="checkbox" aria-describedby="quiet-hint" ${venue.quiet ? 'checked' : ''}></label>
+    <p class="fine" id="quiet-hint">${t('柔和燈光，觀眾慢搖。播放時介面會淡出，輕觸觀眾席或移動滑鼠即可顯示。')}</p>`
+        : ''
+    }
+    <label class="line">${t('收起影片控制列')}<input id="simple-controls" class="switch" type="checkbox" aria-describedby="controls-hint" ${player.minimal ? 'checked' : ''}></label>
+    <p class="fine" id="controls-hint">${t('在左下角操作，或按 J、K、L 倒退、播放或暫停、快轉。切換時會重載影片。直接碰觸影片仍可能顯示 YouTube 介面。')}</p>
+    <label class="line">${t('連續播放')}<input id="autonext" class="switch" type="checkbox" ${autoNext ? 'checked' : ''}></label>
+    <div id="rhythm"></div>
+    ${
+      venue
+        ? `
+    <label class="line">${t('環境光跟隨影片')}<input id="ambient" class="switch" type="checkbox" aria-controls="moods" ${venue.blend ? 'checked' : ''}></label>
+    ${moodPicker(venue.mood, venue.blend)}
+    <label class="line">${t('舞台光束')}<input id="level" type="range" min="0" max="150" value="${venue.level * 100}"></label>
+    <label class="line">${t('舞台視差')}<input id="parallax" class="switch" type="checkbox" ${venue.parallax ? 'checked' : ''}></label>
+    <label class="line">${t('減少動態效果')}<input id="reduce" class="switch" type="checkbox" ${reduced ? 'checked' : ''}></label>
+    <p class="fine">${t('長按揮棒或拍手可連續應援。按 1 到 4 應援，K 播放或暫停，H 隱藏介面，Esc 關閉選單。')}</p>
+    `
+        : `<p>${t('請啟用 WebGL 2 以使用 3D 舞台。')}</p>`
+    }
+    <div id="replay-chat"></div>
+    <button id="preview-bubbles" class="secondary">${t('試看前排留言')} · ${t('僅在此裝置顯示')}</button>
+    <p class="fine">${t('LumiLive 是非官方粉絲應援場。影音由 {0} 提供。', channel)}</p>
+    <p><a href="/privacy.html#${locale()}" target="_blank" rel="noopener">${t('隱私權政策')}</a> · <a href="https://www.youtube.com/t/terms" target="_blank" rel="noopener">${t('YouTube 服務條款')}</a></p>`
+  const language = el<HTMLSelectElement>('#language')
+  el('#preview-bubbles').onclick = () => {
+    closePanel()
+    if (el('#live-chat')?.offsetWidth) el('#chat-close').click()
+    audience.preview()
+  }
+  language.onchange = () => {
+    setLocale(language.value)
+    status.textContent = ''
+    applyLanguage()
+    el('#heading').textContent = t('場館設定')
+    preferences()
+    el('#language').focus({ preventScroll: true })
+  }
+  el<HTMLInputElement>('#simple-controls').onchange = (e) =>
+    player.setMinimal((e.target as HTMLInputElement).checked)
+  el<HTMLInputElement>('#autonext').onchange = (e) => (autoNext = (e.target as HTMLInputElement).checked)
+  replay.mount(el('#replay-chat'))
+  if (!venue) return
+  venue.rhythm.mount(el('#rhythm'))
+  el<HTMLInputElement>('#quiet').onchange = (e) => (venue!.quiet = (e.target as HTMLInputElement).checked)
+  const picker = el('#moods')
+  tabLight?.render()
+  el<HTMLInputElement>('#ambient').onchange = (e) => {
+    venue!.blend = (e.target as HTMLInputElement).checked
+    picker.hidden = !venue!.blend
+    if (!venue!.blend) tabLight?.stop()
+  }
+  picker.onchange = (e) => {
+    if ((e.target as HTMLInputElement).name !== 'mood') return
+    const mood = (e.target as HTMLInputElement).value as Mood
+    venue!.mood = mood
+    el('#mood-name').textContent = t(moods[mood][0])
+    el('#mood-hint').hidden = mood !== 'auto'
+    if (mood !== 'auto') tabLight?.stop()
+    else tabLight?.render()
+  }
+  el<HTMLInputElement>('#level').oninput = (e) =>
+    (venue!.level = Number((e.target as HTMLInputElement).value) / 100)
+  el<HTMLInputElement>('#parallax').onchange = (e) =>
+    (venue!.parallax = (e.target as HTMLInputElement).checked)
+  el<HTMLInputElement>('#reduce').onchange = (e) => {
+    venue!.reduced = reduced = (e.target as HTMLInputElement).checked
+    document.body.classList.toggle('reduced', reduced)
+  }
+}
+function openPanel(which: string) {
+  if (opened === which) {
+    closePanel()
+    return
+  }
+  previousFocus = el('[data-panel="' + which + '"]')
+  for (const button of document.querySelectorAll<HTMLElement>('[data-panel]'))
+    button.ariaExpanded = String(button === previousFocus)
+  opened = which
+  panel.hidden = false
+  panel.scrollTop = 0
+  contents.replaceChildren()
+  const titles: Record<string, string> = {
+    join: room.self ? t('我的座位') + ' · ' + seat(room.self.seat) : t('登入入場'),
+    guests: t('觀眾席'),
+    songs: t('演出歌單'),
+    views: t('切換視角'),
+    prefs: t('場館設定'),
+    beat: t('螢光棒跟拍'),
+  }
+  el('#heading').textContent = titles[which]
+  el('#close').focus({ preventScroll: true })
+  if (which === 'join') renderJoin()
+  if (which === 'guests') renderGuests()
+  room.observe(which === 'join' || which === 'guests')
+  if (which === 'prefs') preferences()
+  if (which === 'beat' && venue) {
+    contents.innerHTML = '<div id="rhythm"></div><p class="fine"></p>'
+    venue.rhythm.mount(el('#rhythm'))
+    el('#contents .fine').textContent = t('重拍時一起抬手。沉靜模式每兩拍換邊。')
+  }
+  if (which === 'songs') showPrograms()
+  if (which === 'views' && venue) {
+    if (venue.firstPerson) {
+      contents.innerHTML =
+        '<label class="line">' +
+        t('視線高度') +
+        '<input id="lift" type="range" min="32" max="116" step="2" value="' +
+        Math.round(venue.lift * 100) +
+        '" /></label>'
+      el<HTMLInputElement>('#lift').oninput = (e) => {
+        venue!.lift = Number((e.target as HTMLInputElement).value) / 100
+      }
+    }
+    choices(
+      views.map((v, i) => ({
+        title: t(v.name),
+        subtitle: !i && room.self ? seat(room.self.seat) + ' · ' + t('我的座位') : t(v.note),
+      })),
+      venue.view,
+      (i) => {
+        venue!.view = i
+        el('#view span').textContent = t(views[i].name)
+      },
+    )
+    contents.insertAdjacentHTML(
+      'beforeend',
+      '<p class="fine">' + t('拖曳舞台兩側或螢光海，就能左右探身。') + '</p>',
+    )
+  }
+  // Fit the iframe and the newly opened panel in the same turn. Otherwise
+  // the old player can still own pointer input where a camera button appears.
+  layout.measure()
+}
+for (const btn of document.querySelectorAll<HTMLElement>('[data-panel]')) {
+  btn.setAttribute('aria-controls', 'panel')
+  btn.ariaExpanded = 'false'
+  btn.onclick = () => openPanel(btn.dataset.panel!)
+}
+el('#close').onclick = closePanel
+el('#arena').addEventListener('click', () => {
+  if (opened) closePanel()
+})
+function controls(hide: boolean) {
+  if (opened) closePanel()
+  el('header').hidden = el('footer').hidden = hide
+  el('#show').hidden = !hide
+  if (hide) el('#show').focus({ preventScroll: true })
+}
+el('#show').onclick = () => controls(false)
+el('#hide').onclick = () => controls(true)
+document.addEventListener('keydown', (e) => {
+  if (e.isComposing || (e.target instanceof Element && e.target.closest('#live-chat, #direct-chat'))) return
+  if (e.key === 'Escape') {
+    if (opened) closePanel()
+    else controls(false)
+    return
+  }
+  if (
+    e.repeat ||
+    e.ctrlKey ||
+    e.metaKey ||
+    e.altKey ||
+    e.target instanceof HTMLInputElement ||
+    e.target instanceof HTMLSelectElement
+  )
+    return
+  if (!opened) {
+    const key = e.key.toLowerCase()
+    if (key === 'k') player.toggle()
+    if (key === 'j') el<HTMLButtonElement>('#rewind').click()
+    if (key === 'l') el<HTMLButtonElement>('#forward').click()
+  }
+  if (e.key.toLowerCase() === 'h') controls(!el('header').hidden)
+})
+el('#expand').hidden = !document.fullscreenEnabled
+el('#expand').onclick = async () => {
+  try {
+    if (document.fullscreenElement) await document.exitFullscreen()
+    else await document.documentElement.requestFullscreen()
+  } catch {
+    notice(t('此瀏覽器無法進入全螢幕。'))
+  }
+}
+document.addEventListener('fullscreenchange', () => {
+  el('#expand').replaceChildren(createElement(document.fullscreenElement ? Minimize : Maximize))
+  el('#expand').title = el('#expand').ariaLabel = document.fullscreenElement ? t('退出全螢幕') : t('全螢幕')
+})
+if (import.meta.hot)
+  import.meta.hot.dispose(() => {
+    window.removeEventListener('hashchange', followLink)
+    window.removeEventListener('popstate', restoreList)
+    disposeCheers()
+    controlsBar.dispose()
+    disposeQuiet?.()
+    replay.dispose()
+    tabLight?.dispose()
+    venue?.destroy()
+    audience.dispose()
+    layout.destroy()
+    room.destroy()
+  })

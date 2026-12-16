@@ -1,0 +1,318 @@
+import type { PlayerLayout } from './player-layout'
+import { Penlight } from './penlight'
+import { Rhythm } from './rhythm'
+import { TrackLights } from './light-track'
+import { ShowLights, type Mood, type Wash } from './cues'
+import * as T from 'three'
+import { createStage } from './lighting'
+import { StageDiffusion } from './stage-diffusion'
+import { createCrowd } from './crowd'
+import type { StagePlayer } from './player'
+import type { Cheer, Room } from './room'
+
+export const views = [
+  { name: '第一人稱', x: 0, y: 0, z: 0, size: 0.494, note: '從自己的座位看向舞台' },
+  { name: '全場', x: 0, y: 2.25, z: 26, size: 0.487, note: '正中央看全場應援' },
+  { name: '最前排', x: 0, y: 1.4, z: 10.5, size: 0.642, note: '靠近舞台看舞步' },
+  { name: '左側席', x: -5.5, y: 2.3, z: 22, size: 0.51, note: '從左側看向主舞台' },
+  { name: '右側席', x: 5.5, y: 2.3, z: 22, size: 0.51, note: '從右側看向主舞台' },
+  { name: '二樓看台', x: 0, y: 6.5, z: 30, size: 0.39, note: '俯瞰整片螢光海' },
+]
+
+export class Venue {
+  readonly rhythm: Rhythm
+  private scene = new T.Scene()
+  private renderer: T.WebGLRenderer
+  private camera = new T.PerspectiveCamera(40, 1, 0.12, 90)
+  private lights = new ShowLights()
+  private stage = createStage(this.lights)
+  private diffusion = new StageDiffusion()
+  crowd = createCrowd(this.stage.house)
+  private spill = document.getElementById('spill')!
+  private color = ''
+  private input = new T.Vector2()
+  private lowFps = 0
+  private resolution = 1
+  private last = 0
+  private offset = new T.Vector2()
+  private dragOrigin = new T.Vector2()
+  private dragId?: number
+  private width = 1
+  private height = 1
+  private zoom = views[0].size
+  private penlight = new Penlight(document.querySelector<HTMLCanvasElement>('#penlight')!)
+  private videoWidth = 0
+  private videoHeight = 0
+  private videoLeft = 0
+  private speakerLimit = 0
+  private screenHalfWidth = 8
+  private videoBottom = 0
+  private currentView = 0
+  // Preserve an in-crowd horizon while keeping the nearest waving arms below the stage.
+  lift = 0.66
+  wave(color: string) {
+    this.penlight.wave(color, !this.room.self)
+  }
+  private anchor = new T.Vector3()
+  private seatNumber = 0
+  get firstPerson() {
+    return this.currentView === 0
+  }
+  get view() {
+    return this.currentView
+  }
+  set view(next: number) {
+    const cut = this.firstPerson || next === 0
+    this.currentView = next
+    this.input.set(0, 0)
+    this.offset.set(0, 0)
+    if (cut) this.project(1)
+  }
+  reduced = matchMedia('(prefers-reduced-motion: reduce)').matches
+  level = 1
+  quiet = true
+  blend = true
+  mood: Mood = 'auto'
+  private syncedLight?: Wash
+  private savedLighting = new TrackLights()
+  set screenLight(light: Wash | undefined) {
+    this.syncedLight = light
+  }
+  get screenLight() {
+    return this.syncedLight ?? this.savedLighting.at(this.player.song.lightTrack, this.player.position)
+  }
+  parallax = true
+
+  constructor(
+    private canvas: HTMLCanvasElement,
+    private layout: PlayerLayout,
+    private player: StagePlayer,
+    private room: Room,
+  ) {
+    this.renderer = new T.WebGLRenderer({
+      canvas,
+      antialias: true,
+      alpha: false,
+      powerPreference: 'high-performance',
+    })
+    this.renderer.setClearColor(0x03051a)
+    this.rhythm = new Rhythm(player.track)
+    this.camera.position.set(0, 2.25, 26)
+    this.scene.add(this.stage.root, this.crowd.root)
+    this.layout.onResize = this.resize
+    this.resize()
+    canvas.addEventListener('pointerdown', this.down)
+    canvas.addEventListener('pointermove', this.move)
+    canvas.addEventListener('lostpointercapture', this.up)
+    canvas.addEventListener('pointerleave', this.leave)
+    this.renderer.setAnimationLoop(this.render)
+  }
+
+  private down = (e: PointerEvent) => {
+    if (!e.isPrimary || e.button !== 0) return
+    this.dragId = e.pointerId
+    this.dragOrigin.set(e.clientX, e.clientY)
+    this.canvas.setPointerCapture(e.pointerId)
+  }
+  private move = (e: PointerEvent) => {
+    if (this.dragId === e.pointerId) {
+      this.input.set(
+        ((this.dragOrigin.x - e.clientX) / this.width) * 13,
+        ((e.clientY - this.dragOrigin.y) / this.height) * 4.5,
+      )
+      this.input.clampScalar(-4, 4)
+      this.input.y = T.MathUtils.clamp(this.input.y, -1.1, 2.5)
+    } else if (e.pointerType === 'mouse' && !this.reduced && this.parallax) {
+      this.input.set((e.offsetX / this.width - 0.5) * 1.36, (0.5 - e.offsetY / this.height) * 0.56)
+    }
+  }
+  private up = () => {
+    this.dragId = undefined
+    this.input.set(0, 0)
+  }
+  private leave = () => {
+    if (!this.dragId) this.input.set(0, 0)
+  }
+
+  private sizeBuffer() {
+    const { width, height } = this.layout
+    const ratio = this.resolution * Math.min(devicePixelRatio, 1.6, Math.sqrt(2900000 / (width * height)))
+    if (this.width === width && this.height === height && this.renderer.getPixelRatio() === ratio)
+      return false
+    this.width = width
+    this.height = height
+    this.renderer.setDrawingBufferSize(width, height, ratio)
+    return true
+  }
+
+  private resize = () => {
+    const resized = this.sizeBuffer()
+    this.project(1)
+    // ResizeObserver runs after animation callbacks, just before paint.
+    // Refit the cabinets and redraw the cleared canvas with the new player
+    // bounds now, without advancing playback or the beat a second time.
+    if (resized && this.last && !document.hidden) this.draw(performance.now())
+  }
+
+  // Off-axis perspective. Render the room from the viewer's head, with the
+  // physical 16 × 9 wall as a fixed window. Only objects off that plane shift.
+  private project(k: number) {
+    const w = this.width,
+      h = this.height
+    if (!w || !h) return
+    const pov = this.firstPerson
+    const occupied = this.room.self?.seat ?? 1
+    if (occupied !== this.seatNumber) {
+      this.seatNumber = occupied
+      this.anchor.copy(this.crowd.getPosition(occupied))
+      // Anchor the view just in front of the occupied place. Lift is applied separately.
+      this.anchor.z -= 0.085
+      k = 1
+    }
+    this.crowd.setViewer(pov ? occupied : null)
+    const preset = views[this.view],
+      eye = this.camera.position
+    if (this.dragId === undefined && (!this.parallax || this.reduced)) this.input.set(0, 0)
+    this.offset.lerp(this.input, k)
+    this.zoom = T.MathUtils.lerp(this.zoom, preset.size, k)
+    const { width, height, left, centerY, narrow, portrait, sideControls, speakerInset } =
+      this.layout.fit(this.player.song, this.zoom)
+    this.videoWidth = width
+    this.videoHeight = height
+    this.videoLeft = left
+    this.videoBottom = centerY + height / 2
+    // A portrait broadcast is a centre window on the same nine-metre set.
+    // Its height, not the cropped width, sets the lens and the crowd scale.
+    const scale = portrait ? height / 9 : width / 16
+    // Use the narrower wing to absorb half-pixel rounding without shifting the player.
+    this.speakerLimit = (width / 2 + Math.min(left, w - left - width) - speakerInset) / scale
+    this.screenHalfWidth = width / (2 * scale)
+    const stretch = height / (9 * scale)
+    this.stage.root.scale.y = stretch
+    this.crowd.sideSeating = !!sideControls
+    const mobile = narrow ? Math.max(0, h / w - 1) : 0
+    // Keep the deck under the performer, including on a landscape phone.
+    const riser = sideControls ? 0.58 : pov ? (this.player.song.show === 'studio' ? 0.24 : 0.54) : 0
+    this.crowd.root.position.y = -0.25 + riser
+    if (pov) {
+      eye.set(
+        this.anchor.x + this.offset.x * 0.085 + this.lights.lean,
+        this.anchor.y + this.crowd.root.position.y + this.lift + this.offset.y * 0.112 + this.lights.lift,
+        this.anchor.z,
+      )
+    } else {
+      const tx = preset.x + this.offset.x,
+        ty = preset.y + this.offset.y + Math.min(2.7, mobile * 2) + riser
+      eye.set(
+        T.MathUtils.lerp(eye.x, tx, k),
+        T.MathUtils.lerp(eye.y, ty, k),
+        T.MathUtils.lerp(eye.z, preset.z, k),
+      )
+    }
+    this.camera.aspect = w / h
+    this.camera.fov = T.MathUtils.radToDeg(2 * Math.atan(h / (2 * eye.z * scale)))
+    this.camera.updateProjectionMatrix()
+    const m = this.camera.projectionMatrix
+    m.elements[8] = (w - width - 2 * left - 2 * eye.x * scale) / w
+    m.elements[9] = (2 * (centerY - h * 0.5 + (4.5 * stretch - eye.y) * scale)) / h
+    this.camera.projectionMatrixInverse.copy(m).invert()
+  }
+
+  seat(seat: number) {
+    const p = this.crowd.cheerPosition(seat)
+    p.y += 0.9
+    p.applyMatrix4(this.crowd.root.matrixWorld).project(this.camera)
+    if (p.z > 1 || !isFinite(p.x)) return { x: 0.5, y: 0.79 }
+    return {
+      x: T.MathUtils.clamp(0.5 + p.x * 0.5, 0.07, 0.93),
+      y: T.MathUtils.clamp(0.5 - p.y * 0.5, 0.67, 0.83),
+    }
+  }
+  lightUp(kind: Cheer) {
+    this.lights.react(kind)
+  }
+  applaud() {
+    this.lights.applaud()
+  }
+  private render = (ms: number) => {
+    if (document.hidden || ms - this.last < (this.reduced ? 95 : 15)) return
+    const delta = Math.min(0.12, (ms - this.last) * 0.001)
+    this.last = ms
+    // Avoid overloading integrated GPUs on high-density screens.
+    if (!this.reduced && this.resolution === 1) {
+      this.lowFps = delta > 0.046 ? this.lowFps + 1 : Math.max(this.lowFps - 2, 0)
+      if (this.lowFps > 28) {
+        this.resolution = 0.72
+        this.sizeBuffer()
+      }
+    }
+    const songTime = this.player.sampleTime()
+    const beat = this.rhythm.advance(this.player.track, delta, songTime, this.player.rate)
+    this.lights.update(this.player, beat, delta, songTime !== null, this)
+    this.project(this.reduced ? 1 : 1 - Math.exp(-delta * 6.8))
+    this.draw(ms)
+  }
+
+  private draw(ms: number) {
+    const show = this.player.song.show
+    const studio = show === 'studio'
+    this.canvas.classList.toggle('studio', studio)
+    const color = this.lights.spill
+    if (this.color !== color) {
+      this.spill.style.setProperty('--side', color)
+      this.spill.style.setProperty('--ceiling', 'color-mix(in srgb,' + color + ' 28%,black)')
+      this.spill.style.setProperty('--floor', 'color-mix(in srgb,' + color + ' 10%,black)')
+      this.color = color
+    }
+    const mobilePortrait = !!this.player.song.portrait && (this.width < 690 || this.height < 540)
+    const { theme } = this.player.song
+    this.stage.update(studio, this.reduced, mobilePortrait, theme)
+    if (studio && (!theme || theme === 'rose'))
+      this.stage.fitSpeakers(
+        this.speakerLimit,
+        this.screenHalfWidth,
+        this.camera.position,
+        !!this.player.song.portrait,
+      )
+    this.crowd.update(this.room.seconds, this.lights, this.reduced, this.camera, this.screenHalfWidth)
+    this.renderer.render(this.scene, this.camera)
+    this.diffusion.draw(
+      this.renderer,
+      this.videoLeft,
+      this.videoBottom,
+      this.videoWidth,
+      this.videoHeight,
+      !!this.player.song.portrait,
+    )
+    this.penlight.update(
+      ms,
+      this.lights,
+      this.width,
+      this.height,
+      this.videoWidth,
+      this.videoBottom,
+      !this.reduced,
+    )
+  }
+
+  destroy() {
+    this.renderer.setAnimationLoop(null)
+    this.layout.onResize = undefined
+    this.canvas.removeEventListener('pointerdown', this.down)
+    this.canvas.removeEventListener('pointermove', this.move)
+    this.canvas.removeEventListener('lostpointercapture', this.up)
+    this.canvas.removeEventListener('pointerleave', this.leave)
+    this.scene.traverse((node) => {
+      if (node instanceof T.Mesh || node instanceof T.Points) {
+        node.geometry.dispose()
+        node.material.map?.dispose()
+        node.material.dispose()
+        if (node instanceof T.InstancedMesh) node.dispose()
+      }
+    })
+    this.rhythm.dispose()
+    this.penlight.dispose()
+    this.diffusion.dispose()
+    this.renderer.dispose()
+  }
+}

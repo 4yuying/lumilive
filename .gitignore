@@ -1,0 +1,13 @@
+node_modules/
+dist/
+.DS_Store
+.vite/
+test-results/
+playwright-report/
+*.log
+.vercel
+.env*
+*.pem
+*.key
+*.p12
+*.pfx

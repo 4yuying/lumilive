@@ -1,0 +1,167 @@
+#audience-chat {
+  position: absolute;
+  z-index: 2;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+  --remark-width: 225px;
+}
+.remark {
+  --ink: #a7eaff;
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: max-content;
+  max-width: var(--remark-width);
+  filter: drop-shadow(0 4px 9px #04062988);
+}
+.remark[data-lane='1'] {
+  --ink: #e1c9ff;
+}
+.remark[data-lane='2'] {
+  --ink: #ffcee5;
+}
+.remark.mine {
+  --ink: #bcffdf;
+}
+.remark-text {
+  display: grid;
+  grid-template-columns: minmax(0, auto) auto;
+  align-items: center;
+  gap: 3px 11px;
+  padding: 8px 14px 10px;
+  background: linear-gradient(123deg, #262353f2, #0f102de8);
+  box-shadow:
+    inset 0 1px 8px #d2dcff13,
+    0 0 24px #9384ff27;
+  border: 1px solid color-mix(in srgb, var(--ink) 51%, transparent);
+  border-radius: 16px;
+  transform-origin: var(--tail) 100%;
+  animation: speak-in 0.32s cubic-bezier(0.25, 0.96, 0.42, 1.16) both;
+  transition: opacity 0.37s;
+}
+.remark-text:after {
+  content: '';
+  position: absolute;
+  left: var(--tail);
+  bottom: -7px;
+  width: 16px;
+  height: 8px;
+  background: #161638;
+  clip-path: polygon(0 0, 100% 0, 50% 100%);
+  transform: translateX(-50%);
+}
+.remark-text:before {
+  content: '';
+  position: absolute;
+  left: var(--tail);
+  bottom: -12px;
+  width: 4px;
+  height: 4px;
+  background: var(--ink);
+  border-radius: 50%;
+  box-shadow: 0 0 7px 2px var(--ink);
+  transform: translateX(-50%);
+}
+.remark-text strong,
+.remark-text small {
+  font-size: 12px;
+  line-height: 1.32;
+  color: var(--ink);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  overflow: hidden;
+}
+.remark-text small {
+  font-size: 10px;
+  text-align: right;
+  color: #d8d5ef;
+}
+.remark-text span {
+  grid-column: 1 / -1;
+  font-size: 15px;
+  font-weight: 550;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+#audience-chat.compact .remark-text {
+  padding: 5px 10px;
+  grid-template-columns: minmax(0, auto) minmax(0, 1fr) auto;
+  gap: 6px;
+}
+#audience-chat.compact .remark-text strong {
+  max-width: 68px;
+}
+#audience-chat.compact .remark-text span {
+  grid-column: 2;
+  grid-row: 1;
+  font-size: 13px;
+  white-space: nowrap;
+  display: block;
+  text-overflow: ellipsis;
+}
+.remark.leaving {
+  opacity: 0;
+  transition: opacity 0.38s;
+}
+@keyframes speak-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.93);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .remark-text {
+    animation: none;
+  }
+}
+.reduced .remark-text {
+  animation: none;
+}
+.replay-chat {
+  border-block: 1px solid #ffffff19;
+  padding-block: 4px;
+  font-size: 15px;
+}
+.replay-chat summary {
+  cursor: pointer;
+  padding-block: 12px;
+}
+.replay-chat details,
+.replay-chat a {
+  font-size: 13px;
+  color: #c8bfff;
+}
+.replay-chat code {
+  display: block;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  background: #ffffff09;
+  border-radius: 10px;
+  padding: 10px;
+  margin-bottom: 12px;
+}
+.replay-chat .beat-line {
+  flex-wrap: wrap;
+}
+.replay-chat .beat-line button {
+  flex: 1 0 auto;
+  min-height: 44px;
+  padding-inline: 8px;
+}
+#replay-load {
+  background: #a18eff26;
+  border-color: #b995ff4d;
+}
+.replay-chat a {
+  display: inline-block;
+  padding-block: 10px;
+}

@@ -1,0 +1,537 @@
+/// <reference types="youtube" />
+
+import { t, locale } from './i18n'
+import { chapterAt, weekend, weekendId, weekendTen, weekendTenId, linkStart, type Chapter } from './setlist'
+import { configure, showOptions, songHash, type ShowOptions } from './show-options'
+
+export type Show = 'studio' | 'blue' | 'red'
+export type StudioTheme = 'rose' | 'night' | 'lilac'
+export interface Song extends ShowOptions {
+  title: string
+  label: string
+  id: string
+  start: number
+  end?: number
+  duration?: number
+  show: Show
+  theme?: StudioTheme
+  bpm: number
+  portrait?: boolean
+  chat?: boolean
+  linked?: boolean
+  entry?: number
+}
+
+export const songs: Song[] = [
+  {
+    title: 'Princess Viral',
+    label: '全身舞台 · LIVE ver.',
+    id: '88dUBcRyO8w',
+    duration: 249,
+    start: 0,
+    show: 'blue',
+    bpm: 134,
+  },
+  {
+    title: 'YouTube Music Weekend 12.0',
+    label: 'IRIS OUT · 16:58',
+    id: weekendId,
+    duration: 1018.54,
+    start: 0,
+    show: 'red',
+    bpm: weekend[0].bpm,
+  },
+  {
+    title: 'YouTube Music Weekend 10.0',
+    label: '絶対零度 · 18:15',
+    id: weekendTenId,
+    duration: 1095,
+    start: 0,
+    show: 'red',
+    bpm: weekendTen[0].bpm,
+  },
+  {
+    title: '70万人耐久',
+    label: 'ひゅるりらぱっぱ · 1:05:08',
+    id: 'tIBG9ymUNFU',
+    duration: 8415,
+    start: 3908,
+    show: 'studio',
+    theme: 'lilac',
+    bpm: 120,
+  },
+  {
+    title: '音ずれの訪れですか？',
+    label: '歌枠 · 1:38:59',
+    id: 'i9igSuaWcE4',
+    duration: 5939,
+    start: 0,
+    show: 'studio',
+    theme: 'rose',
+    bpm: 120,
+  },
+  {
+    title: '音ズレの訪れ',
+    label: '歌枠リレー · 36:02',
+    id: 'Gv52cL0bmTk',
+    duration: 2162,
+    start: 0,
+    show: 'studio',
+    theme: 'rose',
+    bpm: 120,
+  },
+  {
+    title: '3D で 歌 う',
+    label: '歌枠 · 3:09:06',
+    id: '2nFCvxTjr-Q',
+    duration: 11346,
+    start: 0,
+    show: 'studio',
+    bpm: 120,
+  },
+  {
+    title: '残響散歌',
+    label: '歌回近景 · 5:58',
+    id: 'qKUB-P6qfAU',
+    start: 358,
+    end: 552,
+    show: 'studio',
+    bpm: 171,
+  },
+  {
+    title: '點歌歌回',
+    label: '直式歌回',
+    id: 'DD882w-CWFI',
+    start: 0,
+    show: 'studio',
+    bpm: 120,
+    portrait: true,
+    chat: true,
+  },
+  {
+    title: '今宵歌い狂う',
+    label: 'きゅうくらりん · 1:39:52',
+    id: 'N6iEdW5cpzk',
+    duration: 13085,
+    start: 5992,
+    portrait: true,
+    show: 'studio',
+    theme: 'night',
+    bpm: 120,
+  },
+]
+export const watch = (song: Song, start = song.start) =>
+  'https://www.youtube.com/watch?v=' + song.id + (start ? '&t=' + start + 's' : '')
+
+function stream(id: string, portrait: boolean, params: URLSearchParams): Song {
+  const known = songs.find((song) => song.id === id)
+  const limit = known?.duration ?? 31_536_000
+  const start = linkStart(params, limit)
+  const end = Number(params.get('end'))
+  return {
+    title: known?.title ?? 'YouTube 直播',
+    label: portrait ? '直式' : '橫式',
+    id,
+    start,
+    end: Number.isSafeInteger(end) && end > start && end <= Math.ceil(limit) ? end : undefined,
+    duration: known?.duration,
+    bpm: known?.bpm ?? 120,
+    show: known?.show ?? 'studio',
+    theme: known?.theme,
+    chat: true,
+    linked: true,
+    portrait: known ? !!known.portrait : portrait,
+  }
+}
+
+// Only pass a validated ID and numeric start time to the official player.
+export function liveFromLink(value: string, portrait: boolean) {
+  try {
+    const source = value.trim()
+    const embedded = source.match(/^<iframe\b[^>]*?\ssrc\s*=\s*["']([^"']+)["'][^>]*>\s*<\/iframe>$/i)
+    const url = new URL(embedded ? embedded[1].replaceAll('&amp;', '&') : source)
+    if (url.protocol !== 'https:' || url.username || url.password || url.port) return
+    let id: string | null | undefined
+    if (url.hostname === 'youtu.be') id = url.pathname.slice(1)
+    if (['www.youtube.com', 'youtube.com', 'm.youtube.com'].includes(url.hostname)) {
+      id =
+        url.pathname === '/watch'
+          ? url.searchParams.get('v')
+          : url.pathname.match(/^\/(?:live|embed|shorts)\/([\w-]{11})\/?$/)?.[1]
+    }
+    if (url.hostname === 'www.youtube-nocookie.com') id = url.pathname.match(/^\/embed\/([\w-]{11})\/?$/)?.[1]
+    if (id && /^[\w-]{11}$/.test(id)) return stream(id, portrait, url.searchParams)
+  } catch {
+    return
+  }
+}
+
+export function linkedSong(hash: string) {
+  const [key, query] = hash.slice(1).split('?')
+  const params = new URLSearchParams(query)
+  const link = key.match(/^live\/(portrait|landscape)\/([\w-]{11})$/)
+  if (link) return configure(stream(link[2], link[1] === 'portrait', params), showOptions(params))
+}
+function initialSong() {
+  const imported = linkedSong(location.hash)
+  if (imported) return imported
+  const [key, query] = location.hash.slice(1).split('?')
+  const params = new URLSearchParams(query)
+  const song = songs.find((item) => item.id === key) ?? songs[0]
+  return key === song.id && query && song.duration
+    ? { ...song, start: linkStart(params, song.duration) }
+    : song
+}
+
+const playerTitle = (song: Song) =>
+  song.linked && !song.duration ? t('YouTube 直播') : '音ノ乃のの · ' + t(song.title) + '（YouTube）'
+
+declare global {
+  interface Window {
+    onYouTubeIframeAPIReady?: () => void
+  }
+}
+
+// The official iframe handles the video, its attribution and all native interactions.
+export class StagePlayer {
+  onPlayback?: (playing: boolean) => void
+  onStatus?: () => void
+  onChapter?: () => void
+  onEnded?: () => void
+  onUnavailable?: () => void
+  state: 'loading' | 'paused' | 'playing' | 'buffering' | 'blocked' | 'ended' | 'error' = 'loading'
+  minimal = true
+  private player?: YT.Player
+  private ready = false
+  private generation = 0
+  private errorCode?: number
+  private resume = false
+  private played = false
+  private pendingSeek?: { target: number; deadline: number }
+  private start = 0
+  song = initialSong()
+  position = this.song.start
+  chapter = chapterAt(this.song.id, this.position)
+  // A custom label belongs to the selected chapter. Playing the recording
+  // from zero temporarily changes its bounds, not what the listener named.
+  private namedChapter = this.chapter
+  get displayTitle() {
+    return this.song.name &&
+      (this.chapter === this.namedChapter ||
+        (this.song.end && this.position >= this.song.start && this.position < this.song.end))
+      ? this.song.name
+      : t(this.track.title)
+  }
+  get track() {
+    return this.chapter ?? this.song
+  }
+  private host: HTMLElement
+  constructor(
+    host: HTMLElement,
+    private message: (value: string) => void,
+  ) {
+    this.host = host
+    this.embed()
+    window.onYouTubeIframeAPIReady = () => this.bind()
+    const script = document.createElement('script')
+    script.src = 'https://www.youtube.com/iframe_api'
+    document.head.append(script)
+  }
+
+  private embed(start = this.song.start) {
+    this.start = start
+    this.pendingSeek = undefined
+    const frame = document.createElement('iframe')
+    frame.id = 'ytstage'
+    frame.title = playerTitle(this.song)
+    frame.referrerPolicy = 'strict-origin-when-cross-origin'
+    frame.allow =
+      'accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share'
+    frame.allowFullscreen = true
+    const url = new URL('https://www.youtube.com/embed/' + this.song.id)
+    url.search = new URLSearchParams({
+      playsinline: '1',
+      controls: this.minimal ? '0' : '1',
+      disablekb: this.minimal ? '1' : '0',
+      fs: this.minimal ? '0' : '1',
+      enablejsapi: '1',
+      origin: location.origin,
+      hl: locale() === 'zh-Hant' ? 'zh-TW' : locale(),
+      rel: '0',
+    }).toString()
+    if (start) url.searchParams.set('start', String(start))
+    // A native end parameter remains attached to this iframe after ENDED.
+    // Personal lists may continue into another part of the same recording,
+    // so keep their bounds on the shared playback clock in sampleTime.
+    if (!this.song.linked && this.song.end) url.searchParams.set('end', String(this.song.end))
+    frame.src = url.href
+    this.host.replaceChildren(frame)
+  }
+
+  private status(state: StagePlayer['state']) {
+    if (this.state === state) return
+    this.state = state
+    if (state === 'playing') this.played = true
+    this.onStatus?.()
+    this.onPlayback?.(state === 'playing')
+    if (state === 'ended' && this.played) {
+      this.played = false
+      queueMicrotask(() => {
+        if (this.state === 'ended') this.onEnded?.()
+        // Give an adjacent excerpt a chance to take over the playing
+        // recording before pausing it. A native ENDED needs no pause.
+        if (this.state === 'ended' && this.player?.getPlayerState() === YT.PlayerState.PLAYING)
+          this.player.pauseVideo()
+      })
+    }
+  }
+
+  private bind() {
+    if (this.player) return
+    const generation = this.generation
+    this.player = new YT.Player('ytstage', {
+      events: {
+        onReady: (event) => {
+          if (generation !== this.generation) return
+          this.ready = true
+          if (this.start > 0) this.expectPosition(this.start)
+          this.status('paused')
+          if (this.resume) {
+            this.resume = false
+            event.target.playVideo()
+          }
+        },
+        onStateChange: ({ data }) => {
+          if (generation !== this.generation || !this.ready) return
+          if (data === YT.PlayerState.PLAYING) this.status('playing')
+          else if (data === YT.PlayerState.ENDED) this.status('ended')
+          else if (data === YT.PlayerState.BUFFERING) this.status('buffering')
+          else if (data === YT.PlayerState.PAUSED || data === YT.PlayerState.CUED) {
+            if (this.state !== 'ended' || data === YT.PlayerState.CUED) this.status('paused')
+          }
+        },
+        onAutoplayBlocked: () => {
+          if (generation !== this.generation) return
+          this.status('blocked')
+          this.message(t('請再按一次左下角的播放鍵。'))
+        },
+        onError: (e) => {
+          if (generation !== this.generation || this.state === 'error') return
+          this.errorCode = e.data
+          this.status('error')
+          console.warn('YT error', e.data)
+          this.message(
+            t(
+              e.data === 5
+                ? '播放中斷，請重試或點 YouTube 接著看。'
+                : '播放受限，請點左下角的 YouTube 連結。',
+            ),
+          )
+          if ([5, 100, 101, 150].includes(e.data)) this.onUnavailable?.()
+        },
+      },
+    })
+  }
+
+  toggle() {
+    if (this.state === 'error') {
+      this.resume = true
+      this.rebuild(Math.max(this.lowerBound, Math.floor(this.position)))
+      return
+    }
+    if (!this.ready || !this.player) return
+    if (this.state === 'playing' || this.state === 'buffering') this.player.pauseVideo()
+    else if (this.state === 'ended') this.load()
+    else this.player.playVideo()
+  }
+
+  get canStartOver() {
+    return this.state === 'error' && this.errorCode === 5 && this.position >= 1
+  }
+
+  get failureLabel() {
+    if (this.state !== 'error') return ''
+    if (this.errorCode === 5) return t('播放中斷')
+    if (this.errorCode === 101 || this.errorCode === 150) return t('嵌入受限')
+    return t('無法播放')
+  }
+
+  // Some browsers can play a recording at 0 even if a direct seek failed.
+  // Only do this on request. The playlist, original link and excerpt survive.
+  startOver() {
+    if (!this.canStartOver) return
+    this.song = { ...this.song, start: 0, end: undefined }
+    this.played = false
+    this.resume = true
+    this.setPosition(0)
+    this.rebuild(0)
+  }
+
+  // YouTube reads controls when it creates the iframe. Only an explicit
+  // mode change should replace a working player, never a resize or a pause.
+  setMinimal(enabled: boolean) {
+    if (this.minimal === enabled) return
+    this.minimal = enabled
+    let start = this.start
+    if (this.ready && this.player) {
+      const current = this.state === 'ended' ? 0 : this.player.getCurrentTime()
+      start = current > 0 ? Math.floor(current) : this.song.start
+      this.resume = this.state === 'playing' || this.state === 'buffering'
+    }
+    this.rebuild(start)
+  }
+
+  private rebuild(start: number) {
+    this.generation++
+    this.ready = false
+    this.status('loading')
+    this.player?.destroy()
+    this.player = undefined
+    this.embed(start)
+    if (window.YT?.Player) this.bind()
+  }
+
+  private load() {
+    this.played = false
+    this.status('loading')
+    this.expectPosition(this.song.start)
+    this.player!.loadVideoById({
+      videoId: this.song.id,
+      startSeconds: this.song.start || undefined,
+      endSeconds: this.song.linked ? undefined : this.song.end,
+    })
+  }
+
+  private updateLink(start: number) {
+    history.replaceState(history.state, '', songHash(this.song, start))
+  }
+
+  // Visual edits to the current entry leave the iframe, timeline and audio intact.
+  restyle(song: Song) {
+    if (!song.linked || this.song.entry !== song.entry || this.song.id !== song.id) return
+    const bookmark = songHash(song)
+    this.song = { ...song, start: this.song.start, end: this.song.end }
+    this.namedChapter = chapterAt(song.id, song.start)
+    history.replaceState(history.state, '', bookmark)
+  }
+
+  change(song: Song) {
+    const rolling = this.state === 'ended' && this.player?.getPlayerState() === YT.PlayerState.PLAYING
+    const reuse =
+      this.song.id === song.id &&
+      (this.song.entry !== song.entry || this.song.start !== song.start || this.song.end !== song.end) &&
+      (rolling || (this.played && (this.state === 'playing' || this.state === 'paused')))
+    const adjacent = rolling && this.song.end === song.start
+    this.song = song
+    this.resume = false
+    this.played = false
+    this.position = song.start
+    this.chapter = chapterAt(song.id, song.start)
+    this.namedChapter = this.chapter
+    this.litTime = this.chapter ? song.start - this.chapter.start : null
+    this.updateLink(song.start)
+    if (this.ready && this.player) {
+      this.player.getIframe().title = playerTitle(song)
+      if (reuse) {
+        // Keep the buffered recording when two queue entries point into
+        // the same show. sampleTime enforces the new end after seekTo.
+        const continuing = rolling || this.state === 'playing'
+        this.played = continuing
+        this.status(continuing ? 'playing' : 'paused')
+        if (!adjacent || Math.abs(this.player.getCurrentTime() - song.start) > 0.5) this.seek(song.start)
+        if (!continuing && this.state !== 'error') this.player.playVideo()
+        this.onStatus?.()
+        return
+      }
+      this.load()
+    } else {
+      this.resume = true
+      this.rebuild(song.start)
+    }
+  }
+
+  get rate() {
+    return (this.ready && this.player?.getPlaybackRate?.()) || 1
+  }
+
+  // Only bounded excerpts have a fixed lower bound. A timestamped link
+  // into the full concert still allows the audience to rewind to the start.
+  get lowerBound() {
+    return this.song.end ? this.song.start : 0
+  }
+
+  get upperBound() {
+    const duration = this.ready ? this.player?.getDuration?.() : 0
+    return this.song.end ?? (duration && Number.isFinite(duration) ? duration : (this.song.duration ?? 0))
+  }
+
+  seek(seconds: number) {
+    if (!this.ready || !this.player || this.state === 'error' || !Number.isFinite(seconds)) return
+    const target = Math.max(this.lowerBound, Math.min(seconds, this.upperBound || seconds))
+    if (this.state === 'ended') this.status('paused')
+    this.expectPosition(target)
+    this.player.seekTo(target, true)
+  }
+
+  selectChapter(song: Song, chapter: Chapter) {
+    if (
+      !this.ready ||
+      !this.player ||
+      song.id !== this.song.id ||
+      song.entry !== this.song.entry ||
+      this.state === 'error'
+    ) {
+      const source = song.id === this.song.id && song.entry === this.song.entry ? this.song : song
+      this.change({ ...source, start: chapter.start })
+      return
+    }
+    this.seek(chapter.start)
+    this.updateLink(chapter.start)
+    if (this.state !== 'playing') this.player.playVideo()
+  }
+
+  private litTime: number | null = this.chapter ? this.position - this.chapter.start : null
+  get lightingTime() {
+    return this.litTime
+  }
+
+  // seekTo crosses the iframe boundary asynchronously. While it is in
+  // flight getCurrentTime() may still describe the previous chapter.
+  private expectPosition(target: number) {
+    this.pendingSeek = { target, deadline: performance.now() + 2500 }
+    this.setPosition(target)
+  }
+
+  private setPosition(position: number) {
+    const previous = this.chapter
+    this.position = position
+    this.chapter = chapterAt(this.song.id, position)
+    this.litTime = Math.max(0, position - this.track.start)
+    if (this.chapter !== previous) this.onChapter?.()
+  }
+
+  // Sample once for both light and rhythm. Paused scrubs still change the
+  // picture, but only a playing video contributes to the crowd's beat.
+  sampleTime() {
+    if (!this.ready || !this.player || (this.state !== 'paused' && this.state !== 'playing')) return null
+    const state = this.player.getPlayerState()
+    if (state === YT.PlayerState.PLAYING || state === YT.PlayerState.PAUSED) {
+      const position = this.player.getCurrentTime()
+      if (!Number.isFinite(position)) return null
+      if (this.pendingSeek) {
+        const { target, deadline } = this.pendingSeek
+        if (Math.abs(position - target) > 0.5 && performance.now() < deadline) return null
+        this.pendingSeek = undefined
+      }
+      // YouTube cancels endSeconds after seekTo. Keep the original clip bound.
+      if (this.song.end && position >= this.song.end && state === YT.PlayerState.PLAYING) {
+        this.setPosition(this.song.end)
+        this.status('ended')
+        return null
+      }
+      this.setPosition(position)
+      if (state === YT.PlayerState.PLAYING) return this.litTime
+    }
+    return null
+  }
+}

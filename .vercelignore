@@ -1,0 +1,7 @@
+tests/
+server/*.test.mjs
+dist/
+docs/
+README.md
+GOOGLE_CHAT.md
+.env*

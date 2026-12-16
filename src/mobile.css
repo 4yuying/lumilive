@@ -1,0 +1,867 @@
+/* Compact the labels first, keeping a full tap target where space permits. */
+@container venue (width < 1140px) {
+  footer:has(#chat-reply) #view {
+    width: 44px;
+    padding: 0;
+  }
+  footer:has(#chat-reply) #view span {
+    position: absolute;
+    clip-path: inset(50%);
+  }
+  footer:has(#chat-reply) #view svg:last-child {
+    display: none;
+  }
+}
+@container venue (width < 1020px) {
+  header,
+  footer {
+    --gutter: 20px;
+    gap: 10px;
+  }
+  .identity {
+    gap: 13px;
+  }
+  #attendees::before {
+    margin-right: 5px;
+  }
+  #playback {
+    height: 46px;
+    width: 46px;
+  }
+  .pill {
+    padding: 0 11px;
+    font-size: 13px;
+    gap: 6px;
+  }
+  #view svg:last-child {
+    display: none;
+  }
+  #cheers button {
+    width: clamp(66px, 7.5cqw, 76px);
+    font-size: 12px;
+    height: 68px;
+  }
+  #cheers svg {
+    width: 29px;
+    height: 29px;
+  }
+}
+@container venue (690px <= width < 910px) and (height >= 540px) {
+  #cheers:has(#chat-reply) button {
+    width: 61px;
+  }
+  #cheers:has(#chat-reply) {
+    gap: 0;
+  }
+  #view span {
+    position: absolute;
+    clip-path: inset(50%);
+  }
+  #view {
+    padding: 0;
+    width: 44px;
+  }
+}
+@container venue (690px <= width < 1100px) and (height >= 540px) {
+  footer {
+    grid-template-columns: minmax(242px, 1.5fr) auto minmax(94px, 1fr);
+  }
+  #artist {
+    font-size: 12px;
+  }
+  #songs {
+    gap: 3px;
+  }
+}
+@container venue (width < 1100px) {
+  #transport {
+    padding: 8px 7px 4px 13px;
+    gap: 1px 4px;
+    border-radius: 22px;
+  }
+  .play-times {
+    font-size: 11px;
+    gap: 3px;
+  }
+  .timeline {
+    gap: 9px;
+  }
+}
+/* Compact error controls without truncating the timestamped YouTube link. */
+@container venue (690px <= width < 930px) or ((width < 640px) and (height < 540px)) {
+  #from-start {
+    width: 40px;
+    margin-left: 1px;
+    border-radius: 50%;
+    background: transparent;
+  }
+  #from-start span {
+    display: none;
+  }
+  #from-start svg {
+    display: block;
+  }
+  #transport:has(#playback-error:not([hidden])) #artist {
+    font-size: 11px;
+  }
+  #transport:has(#playback-error:not([hidden])) #artist svg {
+    display: none;
+  }
+}
+@container venue (690px <= width < 816px) and (height >= 540px) {
+  #follow {
+    width: 44px;
+    padding: 0;
+  }
+  #follow span {
+    position: absolute;
+    clip-path: inset(50%);
+  }
+}
+@container venue (690px <= width < 790px) and (height >= 540px) {
+  #login span {
+    max-width: 5em;
+  }
+  #cheers:has(#chat-reply) button {
+    width: 56px;
+  }
+  #follow.locked {
+    width: 44px;
+    padding: 0;
+  }
+  #follow.locked span {
+    position: absolute;
+    clip-path: inset(50%);
+  }
+}
+@container venue (width >= 690px) and (540px <= height < 615px) {
+  header {
+    top: 9px;
+  }
+  footer {
+    bottom: 10px;
+  }
+  #cheers {
+    padding: 3px;
+  }
+  #cheers button {
+    height: 54px;
+    gap: 0;
+  }
+  #cheers .bubble {
+    height: 30px;
+  }
+  #cheers svg {
+    height: 26px;
+    width: 26px;
+  }
+}
+@container venue (width < 690px) or (height < 540px) {
+  header,
+  footer {
+    --gutter: 14px;
+    gap: 8px;
+  }
+  header {
+    top: 12px;
+  }
+  .brand {
+    font-size: 21px;
+    gap: 4px;
+  }
+  .identity {
+    gap: 9px;
+  }
+  #attendees {
+    font-size: 12px;
+    gap: 4px;
+  }
+  #attendees svg {
+    width: 15px;
+    height: 15px;
+  }
+  #attendees::before {
+    display: none;
+  }
+  #login {
+    height: 44px;
+    padding: 0 12px;
+    font-size: 13px;
+    gap: 5px;
+  }
+  #login span {
+    max-width: 5em;
+  }
+  #playback {
+    width: 44px;
+    height: 44px;
+  }
+  #playback svg {
+    width: 18px;
+    height: 18px;
+  }
+  #songs {
+    gap: 5px;
+  }
+  #songs strong {
+    font-size: 18px;
+  }
+  #songs svg {
+    width: 14px;
+    height: 14px;
+  }
+  #artist {
+    font-size: 12px;
+    min-height: 22px;
+    gap: 3px;
+  }
+  .pill {
+    padding: 0 10px;
+    font-size: 13px;
+    gap: 5px;
+  }
+  #view svg:last-child {
+    display: none;
+  }
+  #show {
+    right: calc(14px + var(--safe-right));
+    bottom: calc(14px + var(--safe-bottom));
+  }
+}
+@container venue (width < 510px) or ((width < 580px) and (height < 540px)) {
+  header,
+  footer {
+    --gutter: 12px;
+  }
+  .identity {
+    display: grid;
+    gap: 0;
+    padding-left: 36px;
+  }
+  .brand {
+    font-size: 18px;
+  }
+  .brand img {
+    position: absolute;
+    left: -37px;
+    top: 2px;
+    width: 34px;
+    height: 34px;
+  }
+  #attendees {
+    position: relative;
+    min-height: 24px;
+    justify-content: start;
+  }
+  #attendees::after {
+    content: '';
+    position: absolute;
+    inset: -8px -2px -8px;
+  }
+  #login,
+  .pill#view {
+    width: 44px;
+    padding: 0;
+  }
+  #login span,
+  #view span {
+    position: absolute;
+    clip-path: inset(50%);
+  }
+  #login.joined {
+    box-shadow: inset 0 0 0 3px var(--stick);
+  }
+}
+@container venue (385px <= width < 510px) and (height >= 540px) {
+  header:not(:has(:is(#chat-toggle, #chat-open):not([hidden]))) #login {
+    width: auto;
+    padding: 0 9px;
+  }
+  header:not(:has(:is(#chat-toggle, #chat-open):not([hidden]))) #login span {
+    position: static;
+    clip-path: none;
+    max-width: 4.25em;
+  }
+}
+@container venue (width < 380px) {
+  header,
+  footer {
+    --gutter: 8px;
+    gap: 5px;
+  }
+  .brand {
+    font-size: 17px;
+  }
+  .identity {
+    padding-left: 0;
+  }
+  .brand img {
+    display: none;
+  }
+  header:not(:has(:is(#chat-toggle, #chat-open):not([hidden]))) .identity {
+    padding-left: 32px;
+  }
+  header:not(:has(:is(#chat-toggle, #chat-open):not([hidden]))) .brand img {
+    display: block;
+    width: 30px;
+    left: -33px;
+  }
+  #follow.locked {
+    padding: 0;
+    width: 44px;
+  }
+  #follow.locked span {
+    position: absolute;
+    clip-path: inset(50%);
+  }
+}
+@container venue (width < 340px) {
+  header {
+    --gutter: 5px;
+    gap: 3px;
+  }
+  .tools {
+    padding: 0;
+  }
+  .brand {
+    font-size: 16px;
+  }
+  #follow {
+    padding: 0;
+    width: 44px;
+  }
+  #follow span {
+    position: absolute;
+    clip-path: inset(50%);
+  }
+}
+
+/* Keep the title and its transport together, with thumb controls below. */
+@container venue (width < 690px) and (height >= 540px) {
+  footer {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      'transport transport'
+      'cheers views';
+    bottom: 12px;
+    row-gap: clamp(7px, 1.1cqh, 12px);
+  }
+  #cheers {
+    justify-self: center;
+    width: 100%;
+    padding: 5px;
+    gap: 0;
+    border-radius: 26px;
+  }
+  #transport {
+    width: 100%;
+    padding-block: 3px;
+  }
+  #cheers button {
+    flex: 1;
+    min-width: 0;
+    height: 66px;
+    border-radius: 21px;
+    gap: 2px;
+  }
+  #cheers .bubble {
+    height: 34px;
+    width: 34px;
+  }
+  #cheers svg {
+    width: 29px;
+    height: 29px;
+  }
+  #cheers [data-kind='wave'] svg {
+    width: 32px;
+    height: 32px;
+  }
+  #arena:is(.studio, canvas) ~ .veil {
+    background:
+      linear-gradient(
+        #080622dc,
+        #120d3799 calc(24px + var(--safe-top)),
+        transparent calc(95px + var(--safe-top))
+      ),
+      linear-gradient(
+        to top,
+        #050519,
+        #060719e8 calc(76px + var(--safe-bottom)),
+        #060719ba calc(148px + var(--safe-bottom)),
+        transparent calc(235px + var(--safe-bottom))
+      );
+  }
+  #status {
+    bottom: calc(225px + var(--safe-bottom));
+  }
+}
+@container venue (width < 690px) and (540px <= height < 690px) {
+  header {
+    top: 6px;
+  }
+  footer {
+    bottom: 8px;
+    row-gap: 7px;
+  }
+  #cheers {
+    padding: 3px;
+  }
+  #cheers button {
+    height: 56px;
+    gap: 0;
+  }
+  #cheers .bubble {
+    height: 31px;
+  }
+  #cheers svg {
+    height: 25px;
+    width: 25px;
+  }
+  #cheers [data-kind='wave'] svg {
+    height: 27px;
+    width: 27px;
+  }
+  #arena:is(.studio, canvas) ~ .veil {
+    background: linear-gradient(#090628ef, transparent 15% 63%, #060619d9 82%, #07081cf5);
+  }
+  #status {
+    bottom: calc(189px + var(--safe-bottom));
+  }
+}
+@container venue (width < 690px) and (540px <= height < 615px) {
+  header {
+    top: 2px;
+  }
+  .tools {
+    padding: 0;
+  }
+  footer {
+    bottom: 3px;
+    row-gap: 2px;
+  }
+  .views,
+  #cheers,
+  #transport {
+    padding-block: 0;
+    border-block-width: 0;
+  }
+  #songs strong {
+    font-size: 16px;
+  }
+  #cheers button {
+    height: 44px;
+    font-size: 0;
+  }
+}
+
+@container venue (width < 510px) {
+  #follow {
+    width: 44px;
+    padding: 0;
+  }
+  #follow span {
+    position: absolute;
+    clip-path: inset(50%);
+  }
+  #cheers button {
+    font-size: 11px;
+    padding-inline: 0;
+  }
+}
+@container venue (width < 390px) {
+  #cheers:has(#chat-reply) button {
+    font-size: 0;
+  }
+}
+/* With the phone on its side, use the wings of portrait videos. */
+@container venue (height < 540px) {
+  header {
+    top: 6px;
+  }
+  footer {
+    --lift: 8px;
+    bottom: var(--lift);
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    grid-template-areas: 'transport cheers views';
+  }
+  #transport {
+    gap: 0 3px;
+    padding: 2px 6px 1px 12px;
+  }
+  .play-times {
+    font-size: 11px;
+    gap: 3px;
+  }
+  #progress {
+    height: 24px;
+  }
+  #cheers {
+    gap: 2px;
+    padding: 2px;
+  }
+  #cheers button {
+    height: 44px;
+    width: clamp(44px, 6.6cqw, 59px);
+    font-size: 0;
+    gap: 0;
+  }
+  #cheers svg {
+    height: 25px;
+    width: 25px;
+  }
+  #cheers [data-kind='wave'] svg {
+    height: 28px;
+    width: 28px;
+  }
+  #songs strong {
+    font-size: 16px;
+  }
+  #status {
+    bottom: calc(62px + var(--safe-bottom));
+  }
+  #view,
+  #follow {
+    width: 44px;
+    padding: 0;
+  }
+  .pill span {
+    position: absolute;
+    clip-path: inset(50%);
+  }
+}
+@container venue (height < 540px) and (480px <= width < 910px) {
+  #venue:not(.portrait) footer {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas: 'transport cheers';
+  }
+  /* Move the two view controls into the gap between the header groups. */
+  #venue:not(.portrait) .views {
+    position: absolute;
+    left: clamp(182px, 31cqw - var(--safe-left), 284px);
+    bottom: calc(100cqh - var(--lift) - 56px - var(--safe-top));
+  }
+}
+@container venue (height < 540px) and (480px <= width < 555px) {
+  #venue:not(.portrait) :is(#rewind, #forward) {
+    width: 33px;
+  }
+  #venue:not(.portrait) #cheers:has(#chat-reply) button {
+    width: 35px;
+  }
+}
+@container venue (height < 540px) and (480px <= width < 580px) {
+  #venue:not(.portrait) .views {
+    left: 29cqw;
+  }
+}
+@container venue (height < 540px) and (width < 740px) {
+  #login {
+    width: 44px;
+    padding: 0;
+  }
+  #login span {
+    position: absolute;
+    clip-path: inset(50%);
+  }
+}
+@container venue (height < 540px) and (width < 600px) {
+  header,
+  footer {
+    --gutter: 7px;
+    gap: 3px;
+  }
+  #songs strong {
+    font-size: 14px;
+  }
+  #cheers {
+    gap: 0;
+  }
+  #artist {
+    font-size: 10px;
+  }
+  #artist svg {
+    display: none;
+  }
+}
+@container venue (height < 540px) and (width < 480px) {
+  header {
+    top: 3px;
+  }
+  footer {
+    bottom: 4px;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      'transport transport'
+      'cheers views';
+  }
+  #cheers {
+    justify-content: space-evenly;
+  }
+  #transport {
+    width: 100%;
+  }
+}
+@container venue (height < 430px) and (width < 480px) {
+  header {
+    top: 1px;
+  }
+  .tools,
+  .views,
+  #cheers,
+  #transport {
+    padding-block: 0;
+    border-block-width: 0;
+  }
+  footer {
+    bottom: 2px;
+    row-gap: 1px;
+  }
+}
+@container venue (height < 540px) and (width >= 480px) {
+  .portrait header {
+    --side-controls: 1;
+    display: grid;
+    grid-template-columns: repeat(2, 44px);
+    justify-content: start;
+    gap: 7px;
+    top: 13px;
+  }
+  .portrait .identity {
+    grid-column: 1/-1;
+    display: grid;
+    gap: 0;
+    padding: 0;
+    margin-inline: auto;
+  }
+  .portrait .brand {
+    font-size: 17px;
+  }
+  .portrait .brand img {
+    display: none;
+  }
+  .portrait #attendees {
+    min-height: 28px;
+  }
+  .portrait .tools {
+    grid-column: 1/-1;
+    display: grid;
+    grid-template-columns: repeat(2, 44px);
+    border-radius: 21px;
+  }
+  .portrait #login {
+    width: 94px;
+    padding: 0 6px;
+    grid-column: 1/-1;
+  }
+  .portrait #login span {
+    position: static;
+    clip-path: none;
+    max-width: 4em;
+  }
+  .portrait footer {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-areas: 'transport views';
+    align-items: end;
+  }
+  .portrait #transport {
+    width: clamp(112px, 50cqw - 138px - var(--safe-left), 230px);
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: center;
+    gap: 1px;
+    padding: 6px 0 0;
+    border-radius: 24px;
+  }
+  .portrait .play-buttons {
+    max-width: 100%;
+  }
+  .portrait #playback-error {
+    justify-content: center;
+    text-align: center;
+    font-size: 11px;
+    min-height: 24px;
+  }
+  .portrait :is(#rewind, #forward) {
+    min-width: 0;
+  }
+  .portrait .timeline {
+    width: calc(100% - 18px);
+    margin: 0;
+    flex-direction: column-reverse;
+    gap: 0;
+  }
+  .portrait #cheers {
+    position: absolute;
+    right: 0;
+    bottom: calc(100% + 10px);
+    display: grid;
+    grid-template-columns: repeat(2, 44px);
+    border-radius: 22px;
+  }
+  .portrait #chat-reply {
+    grid-column: 1/-1;
+    justify-self: center;
+  }
+  .portrait #cheers button {
+    width: 44px;
+  }
+  .portrait .track {
+    max-width: calc(100% - 18px);
+    justify-items: center;
+  }
+  .portrait .track :is(#songs, #artist) {
+    justify-self: center;
+  }
+  .portrait #songs strong {
+    font-size: 14px;
+  }
+  .portrait #artist {
+    min-height: 18px;
+  }
+  .portrait #arena ~ .veil {
+    background:
+      radial-gradient(ellipse 37% 74% at 0% 0%, #0a0922dc, transparent),
+      radial-gradient(ellipse 35% 64% at 0% 100%, #06061ae0, transparent),
+      radial-gradient(ellipse 29% 91% at 100% 62%, #080627af, transparent),
+      linear-gradient(to right, #0c092a48, transparent 24% 76%, #09092840);
+  }
+}
+/* On a short landscape phone, keep the bottom of the speaker cabinets
+   clear of the player's left control tray. */
+@container venue (height < 425px) and (width >= 480px) {
+  .portrait header {
+    top: 4px;
+    gap: 3px;
+  }
+  .portrait #transport {
+    padding-top: 3px;
+    gap: 0;
+  }
+  .portrait .timeline {
+    flex-direction: row;
+    gap: 7px;
+    width: calc(100% - 26px);
+  }
+  .portrait footer {
+    bottom: 3px;
+  }
+}
+@container venue (height < 425px) and (480px <= width < 640px) {
+  .portrait .play-times :is([aria-hidden], #duration) {
+    display: none;
+  }
+  /* The source link already shows the exact resume time. Reserving the
+     narrow status line for the message keeps it out of the login row. */
+  .portrait .timeline:has(#playback-error:not([hidden])) .play-times {
+    display: none;
+  }
+  .portrait #playback-error {
+    min-height: 20px;
+    text-wrap: balance;
+  }
+}
+@container venue (height < 350px) {
+  header {
+    top: 2px;
+  }
+  footer {
+    --lift: 2px;
+    bottom: var(--lift);
+  }
+  .portrait #transport {
+    padding-top: 3px;
+  }
+  .portrait .track {
+    gap: 0;
+  }
+  .portrait #cheers {
+    bottom: calc(100% + 6px);
+    gap: 2px;
+  }
+}
+/* On short landscape screens the native iframe still needs 200px.
+   Keep the transport under 64px and align the top row of controls. */
+@container venue (height < 350px) and (width >= 480px) {
+  #venue:not(.portrait) #transport {
+    padding-block: 0;
+  }
+  #venue:not(.portrait) :is(#progress, #playback-error) {
+    height: 17px;
+    min-height: 17px;
+  }
+  #venue:not(.portrait) #artist {
+    min-height: 18px;
+  }
+}
+@container venue (height < 350px) and (480px <= width < 910px) {
+  #venue:not(.portrait) .views {
+    bottom: calc(100cqh - var(--lift) - 52px - var(--safe-top));
+  }
+}
+
+@media (max-width: 900px), (max-height: 560px) {
+  #panel {
+    padding: 12px calc(19px + var(--safe-right)) calc(20px + var(--safe-bottom)) calc(19px + var(--safe-left));
+  }
+  #close {
+    width: 44px;
+    height: 44px;
+    flex: none;
+  }
+  #panel .heading {
+    position: sticky;
+    top: -12px;
+    z-index: 1;
+    margin-bottom: 6px;
+    padding-block: 6px;
+    background: #14142df5;
+    -webkit-backdrop-filter: blur(16px);
+    backdrop-filter: blur(16px);
+  }
+  #panel .line input[type='range'] {
+    min-width: 0;
+    flex: 0 1 116px;
+  }
+  .swatches {
+    gap: 2px;
+  }
+  .swatches input {
+    flex: 0 1 auto;
+    aspect-ratio: 1;
+    height: auto;
+  }
+  #joinform {
+    gap: 8px;
+  }
+  #joinform fieldset {
+    margin-block: 4px;
+  }
+  #joinform .swatches {
+    margin-top: 9px;
+  }
+  #error:empty {
+    display: none;
+  }
+  #language {
+    min-height: 44px;
+    font-size: 16px;
+  }
+  .beat-line button {
+    min-height: 44px;
+  }
+}
+@media (max-height: 560px) and (orientation: landscape) {
+  #panel {
+    width: min(54vw, calc(324px + var(--safe-right)));
+    padding: 8px calc(14px + var(--safe-right)) calc(12px + var(--safe-bottom)) 14px;
+    border-top: 0;
+    border-left: 1px solid var(--edge);
+  }
+  #panel .heading {
+    top: -8px;
+  }
+}
+@media (max-width: 900px) and (orientation: portrait) {
+  #venue.portrait + #panel {
+    height: clamp(160px, 100dvh - 368px, min(45dvh, 395px));
+  }
+}

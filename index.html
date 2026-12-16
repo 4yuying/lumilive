@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="zh-Hant">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content"
+    />
+    <meta name="theme-color" content="#06071a" />
+    <meta name="referrer" content="strict-origin-when-cross-origin" />
+    <link rel="icon" href="/spark.svg" type="image/svg+xml" />
+    <title>LumiLive · 音ノ乃のの 應援場</title>
+  </head>
+  <body>
+    <main id="venue">
+      <canvas id="arena" aria-label="可拖曳變換視角的 3D 演唱會觀眾席"></canvas>
+      <div id="spill" aria-hidden="true"><div class="floor-glow"></div></div>
+      <canvas id="penlight" aria-hidden="true" hidden></canvas>
+      <div class="veil"></div>
+      <div id="fx" aria-hidden="true"></div>
+      <div id="screen"></div>
+      <header>
+        <div class="identity">
+          <div class="brand"><img src="/spark.svg" alt="" />LumiLive</div>
+          <button id="attendees" data-panel="guests" aria-label="觀眾名單">
+            <i data-ico="users"></i><span id="count"></span>
+          </button>
+        </div>
+        <div class="tools">
+          <button id="settings" class="round" aria-label="設定" title="設定" data-panel="prefs">
+            <i data-ico="settings"></i>
+          </button>
+          <button class="round" id="hide" aria-label="隱藏介面" title="隱藏介面 (H)" aria-keyshortcuts="h">
+            <i data-ico="hide"></i>
+          </button>
+          <button id="expand" class="round" aria-label="全螢幕" title="全螢幕">
+            <i data-ico="expand"></i>
+          </button>
+        </div>
+        <button id="login" data-panel="join"><i data-ico="ticket"></i><span>登入入場</span></button>
+      </header>
+      <footer>
+        <div id="transport">
+          <div class="track">
+            <button id="songs" data-panel="songs" aria-label="開啟歌單">
+              <strong id="title"></strong><i data-ico="up"></i>
+            </button>
+            <a id="artist" target="_blank" rel="noopener">音ノ乃のの <i data-ico="out"></i></a>
+          </div>
+          <div class="play-buttons">
+            <button id="rewind" aria-label="倒退 10 秒" aria-keyshortcuts="j" aria-controls="screen" disabled></button>
+            <button id="playback" aria-label="播放" aria-keyshortcuts="k" aria-controls="screen" disabled>
+              <i data-ico="play"></i>
+            </button>
+            <button id="forward" aria-label="快轉 10 秒" aria-keyshortcuts="l" aria-controls="screen" disabled></button>
+            <button id="from-start" aria-controls="screen" hidden><i data-ico="restart"></i><span></span></button>
+            <button id="skip-video" aria-controls="screen" hidden><i data-ico="skip"></i></button>
+          </div>
+          <div class="timeline">
+            <span id="playback-error" hidden></span>
+            <div class="play-times">
+              <span id="elapsed">0:00</span><span aria-hidden="true">/</span><span id="duration">–:––</span>
+            </div>
+            <input
+              id="progress"
+              type="range"
+              aria-label="播放進度"
+              aria-controls="screen"
+              min="0"
+              max="100"
+              step="1"
+              value="0"
+              disabled
+            />
+          </div>
+        </div>
+        <nav id="cheers" aria-label="應援動作"></nav>
+        <div class="views">
+          <button class="pill" id="follow" data-panel="beat">
+            <i data-ico="audio"></i><span>跟拍</span>
+          </button>
+          <button class="pill" id="view" data-panel="views">
+            <i data-ico="camera"></i><span>第一人稱</span><i data-ico="up"></i>
+          </button>
+        </div>
+      </footer>
+      <button id="show" class="round" aria-label="顯示介面" title="顯示介面 (H)" aria-keyshortcuts="h" hidden>
+        <i data-ico="show"></i>
+      </button>
+      <div id="status" role="status"></div>
+    </main>
+    <aside id="panel" aria-labelledby="heading" hidden>
+      <div class="heading">
+        <h2 id="heading"></h2>
+        <button aria-label="關閉" id="close"><i data-ico="close"></i></button>
+      </div>
+      <div id="contents"></div>
+    </aside>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
