@@ -861,7 +861,7 @@
   }
 }
 @media (max-width: 900px) and (orientation: portrait) {
-  #venue.portrait + #panel {
+  #venue.portrait + #panel:not(.song-menu) {
     height: clamp(160px, 100dvh - 368px, min(45dvh, 395px));
   }
 }

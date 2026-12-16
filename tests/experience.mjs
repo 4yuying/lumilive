@@ -369,6 +369,50 @@ async function weekendTenChapters() {
   await page.waitForFunction(() => document.querySelector('#title').textContent === 'あいつら全員同窓会')
   await page.close()
 }
+async function playlistDock() {
+  const page = await visit(1440, 900, false, '#i9igSuaWcE4?t=833')
+  await mockPlayer(page, 833)
+  const frame = await page.locator('#ytstage').elementHandle()
+  const before = await frame.boundingBox()
+  await page.click('#songs')
+  for (const [width, height] of [
+    [1440, 900],
+    [1024, 768],
+    [390, 844],
+    [844, 390],
+    [320, 568],
+    [480, 320],
+    [820, 1180],
+    [1440, 900],
+  ]) {
+    await page.setViewportSize({ width, height })
+    await page.waitForFunction(() => {
+      const box = (selector) => document.querySelector(selector).getBoundingClientRect()
+      const menu = box('#panel')
+      const bar = box('#transport')
+      const player = box('#ytstage')
+      const list = box('#programs')
+      const track = box('.chapters [data-chapter="833"][aria-current="true"]')
+      return (
+        document.querySelector('#venue').clientWidth === innerWidth &&
+        Math.abs(menu.left - bar.left) < 1 &&
+        bar.top - menu.bottom > 0 &&
+        bar.top - menu.bottom < 14 &&
+        menu.top >= 0 &&
+        menu.right <= innerWidth &&
+        (player.bottom <= menu.top || player.left >= menu.right) &&
+        track.top >= list.top &&
+        track.bottom <= list.bottom
+      )
+    })
+  }
+  await page.click('#playback')
+  assert.equal(await page.getAttribute('#playback', 'data-state'), 'playing')
+  await page.click('#songs')
+  assert.equal(await page.isVisible('#panel'), false)
+  assert.deepEqual(await frame.boundingBox(), before, 'closing restores the same player in place')
+  await page.close()
+}
 async function newConcerts() {
   const page = await visit(1280, 900, false, '#N6iEdW5cpzk')
   // Before the API binds, starting a new video or chapter builds the embed URL.
@@ -645,6 +689,7 @@ try {
     for (const wing of [sample.left, sample.right])
       assert.ok(sample.portrait ? wing < 110 : wing === 255, 'blur only portrait wings')
   }
+  await playlistDock()
   await personalPlaylist(visit, mockPlayer)
   await quietPhone()
   await concertChapters()

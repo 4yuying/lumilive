@@ -14,6 +14,7 @@ import {
   Check,
   Ticket,
   AudioLines,
+  ListMusic,
   Play,
   Pause,
   RotateCcw,
@@ -42,6 +43,7 @@ import { TabLight } from './tab-light'
 import { quietControls } from './quiet'
 import './controls.css'
 import './mobile.css'
+import './song-menu.css'
 
 const el = <T extends HTMLElement = HTMLElement>(selector: string) => document.querySelector<T>(selector)!
 const icons: Record<string, IconNode> = {
@@ -298,7 +300,9 @@ function seat(number: number) {
   return 'A-' + String(number).padStart(3, '0')
 }
 function closePanel() {
+  playlist.unmount()
   panel.hidden = true
+  panel.classList.remove('song-menu')
   el('[data-panel][aria-expanded="true"]')?.setAttribute('aria-expanded', 'false')
   contents.replaceChildren()
   pendingJoin = false
@@ -565,10 +569,12 @@ function openPanel(which: string) {
     closePanel()
     return
   }
+  if (opened === 'songs') playlist.unmount()
   previousFocus = el('[data-panel="' + which + '"]')
   for (const button of document.querySelectorAll<HTMLElement>('[data-panel]'))
     button.ariaExpanded = String(button === previousFocus)
   opened = which
+  panel.classList.toggle('song-menu', which === 'songs')
   panel.hidden = false
   panel.scrollTop = 0
   contents.replaceChildren()
@@ -581,6 +587,7 @@ function openPanel(which: string) {
     beat: t('螢光棒跟拍'),
   }
   el('#heading').textContent = titles[which]
+  if (which === 'songs') el('#heading').prepend(createElement(ListMusic))
   el('#close').focus({ preventScroll: true })
   if (which === 'join') renderJoin()
   if (which === 'guests') renderGuests()
@@ -591,7 +598,11 @@ function openPanel(which: string) {
     venue.rhythm.mount(el('#rhythm'))
     el('#contents .fine').textContent = t('重拍時一起抬手。沉靜模式每兩拍換邊。')
   }
-  if (which === 'songs') showPrograms()
+  if (which === 'songs') {
+    // Size the popover before the playlist scrolls to the playing chapter.
+    layout.measure()
+    showPrograms()
+  }
   if (which === 'views' && venue) {
     if (venue.firstPerson) {
       contents.innerHTML =
@@ -685,6 +696,7 @@ if (import.meta.hot)
     disposeCheers()
     controlsBar.dispose()
     disposeQuiet?.()
+    playlist.unmount()
     replay.dispose()
     tabLight?.dispose()
     venue?.destroy()

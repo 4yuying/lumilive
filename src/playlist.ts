@@ -22,16 +22,32 @@ function category(song: Song): Group {
 }
 type PickSong = (song: Song, chapter?: Chapter) => void
 
+function revealPlaying(body: HTMLElement) {
+  const show = body.querySelector<HTMLElement>(':scope > .choice.selected')
+  if (!show) return
+  const active = body.querySelector<HTMLElement>('[aria-current="true"]') ?? show
+  // Keep the show title in view when it fits with the current chapter.
+  // Deep in a long set, centre the song instead of clipping it at the edge.
+  const bottom = active.offsetTop + active.offsetHeight
+  if (bottom < body.clientHeight * 0.7 && !body.scrollTop) return
+  const fits = bottom - show.offsetTop < body.clientHeight - 8
+  body.scrollTop = fits ? show.offsetTop - 2 : active.offsetTop - (body.clientHeight - active.offsetHeight) / 2
+}
+
 // Keep a visitor's links in this tab. Never insert supplied markup into the page.
 export class Playlist {
   private queue: SongQueue
   private player: StagePlayer
+  private resize = new ResizeObserver(([entry]) => revealPlaying(entry.target as HTMLElement))
   constructor(player: StagePlayer) {
     this.player = player
     this.queue = new SongQueue(() => player.song)
   }
   onSelection() {
     this.queue.save()
+  }
+  unmount() {
+    this.resize.disconnect()
   }
   saveLights(lightTrack: string) {
     const song = this.player.song
@@ -70,6 +86,8 @@ export class Playlist {
     const body = document.createElement('div')
     body.id = 'programs'
     host.replaceChildren(tabs, body)
+    this.resize.disconnect()
+    this.resize.observe(body)
     const current = this.player.song
     const show = (group: Group) => {
       for (const tab of tabs.querySelectorAll('button'))
@@ -104,15 +122,12 @@ export class Playlist {
       help.textContent = t('點選場次播放，展開分段可直接選歌。')
       body.append(help)
       body.scrollTop = 0
-      const active =
-        body.querySelector<HTMLElement>('[aria-current="true"]') ??
-        body.querySelector<HTMLElement>('.choice.selected')
-      if (active && active.offsetTop + active.offsetHeight > body.clientHeight)
-        body.scrollTop = active.offsetTop - Math.max(46, (body.clientHeight - active.offsetHeight) / 2)
+      revealPlaying(body)
     }
     for (const [key, label, icon] of groups) {
       const tab = document.createElement('button')
       tab.dataset.group = key
+      tab.ariaLabel = tab.title = t(label)
       tab.setAttribute('aria-controls', 'programs')
       tab.append(createElement(icon), t(label))
       tab.onclick = () => show(key)

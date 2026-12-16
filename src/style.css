@@ -357,24 +357,6 @@ h2 {
 #contents .choice small {
   font-size: 12px;
 }
-#panel:has(#programs) {
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-  padding-bottom: var(--safe-bottom);
-}
-#panel:has(#programs) .heading {
-  position: static;
-  flex: none;
-  width: 100%;
-  margin-bottom: 10px;
-  padding: 0;
-}
-#contents:has(#programs) {
-  min-height: 0;
-  width: 100%;
-  flex: 1;
-}
 .categories {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -438,29 +420,6 @@ h2 {
 #programs :is(button, summary):focus-visible {
   outline: 2px solid #98efff;
   outline-offset: -2px;
-}
-@media (max-width: 900px), (max-height: 560px) {
-  #panel:has(#programs) {
-    padding-top: 5px;
-  }
-  #panel:has(#programs) .heading {
-    margin-bottom: 3px;
-  }
-  #contents:has(#programs) {
-    gap: 5px;
-  }
-  .categories button {
-    min-height: 42px;
-    gap: 2px;
-  }
-}
-@media (max-height: 680px) and (orientation: portrait), (max-height: 390px) {
-  .categories button {
-    min-height: 35px;
-  }
-  .categories svg {
-    display: none;
-  }
 }
 .choice:has(+ .chapters) {
   border-radius: 15px 15px 0 0;
@@ -817,7 +776,7 @@ fieldset {
     max-width: 450px;
     margin-inline: auto;
   }
-  body:has(#panel:not([hidden])) :is(footer, header, #status, #show) {
+  body:has(#panel:not([hidden], .song-menu)) :is(footer, header, #status, #show) {
     display: none;
   }
 }

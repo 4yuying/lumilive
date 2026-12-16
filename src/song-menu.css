@@ -1,0 +1,186 @@
+/* PlayerLayout aligns this popover with the measured playback controls.
+   The other venue panels continue to use the normal sidebar or bottom sheet. */
+#panel.song-menu {
+  position: fixed;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  z-index: 4;
+  left: var(--menu-left);
+  bottom: var(--menu-bottom);
+  width: var(--menu-width);
+  height: var(--menu-height);
+  container: setlist / size;
+  border: 1px solid #d5d6ff40;
+  border-radius: 24px;
+  padding: 10px 13px 0;
+  background: linear-gradient(150deg, #212345f5, #0d0e26f5 70%);
+  box-shadow: inset 0 1px #ffffff0e, 0 10px 38px #01021559;
+  -webkit-backdrop-filter: blur(22px);
+  backdrop-filter: blur(22px);
+  animation: open-setlist 160ms ease-out;
+}
+@keyframes open-setlist {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+#panel.song-menu .heading {
+  position: static;
+  flex: none;
+  width: 100%;
+  padding: 0;
+  margin: 0 0 8px;
+  background: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+.song-menu #heading {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding-left: 4px;
+  font-size: 17px;
+}
+.song-menu #heading svg {
+  color: #c4baff;
+}
+.song-menu #close {
+  flex: none;
+  color: #dfdfff;
+}
+.song-menu #contents {
+  min-height: 0;
+  width: 100%;
+  flex: 1;
+  gap: 9px;
+  /* Show the choices after the native player's former hit area has moved. */
+  animation: reveal-choices 120ms 40ms ease-out backwards;
+}
+@keyframes reveal-choices {
+  from {
+    visibility: hidden;
+    opacity: 0;
+  }
+  to {
+    visibility: visible;
+    opacity: 1;
+  }
+}
+.reduced #panel.song-menu,
+.reduced .song-menu #contents {
+  animation: none;
+}
+.song-menu .categories button {
+  min-width: 0;
+  min-height: 48px;
+  gap: 3px;
+  padding: 3px 1px;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+  line-height: 1.25;
+}
+.song-menu #programs {
+  padding-bottom: 14px;
+}
+.song-menu #programs > .choice {
+  gap: 10px;
+  padding: 12px;
+}
+.song-menu .chapters button[aria-current='true'] span {
+  color: #d0c9ff;
+}
+#venue:has(+ .song-menu) #transport {
+  border-color: #c0b5ff80;
+  background: linear-gradient(115deg, #292849f7, #12122ef0);
+}
+
+/* Keep the tabs pinned, even when there is only room for two chapter rows. */
+@container setlist (height < 380px) {
+  #panel.song-menu .heading {
+    position: absolute;
+    top: 10px;
+    right: 12px;
+    width: 44px;
+    height: 44px;
+    padding: 0;
+  }
+  .song-menu #heading {
+    position: absolute;
+    clip-path: inset(50%);
+  }
+  .song-menu .categories {
+    margin-right: 48px;
+  }
+  .song-menu .categories button {
+    font-size: 11px;
+    min-height: 36px;
+  }
+  .song-menu .categories svg {
+    display: none;
+  }
+  .song-menu #contents {
+    gap: 6px;
+  }
+  .song-menu #programs > .choice {
+    padding: 8px;
+  }
+  .song-menu .chapters summary {
+    position: static;
+  }
+}
+@container setlist (width < 300px) {
+  .song-menu .categories button {
+    font-size: 11px;
+  }
+}
+@container setlist (width < 253px) {
+  .song-menu .categories button {
+    font-size: 0;
+  }
+  .song-menu .categories svg {
+    display: block;
+  }
+}
+@media (max-width: 689px), (max-height: 539px) {
+  #venue:has(+ .song-menu) :is(#cheers, .views) {
+    display: none;
+  }
+  #venue:has(+ .song-menu) footer {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: 'transport';
+    gap: 0;
+  }
+}
+@media (max-width: 689px) and (max-height: 779px), (max-height: 539px) {
+  #venue:has(+ .song-menu) header {
+    display: none;
+  }
+}
+@media (max-height: 539px) and (min-width: 480px) {
+  #venue:has(+ .song-menu) #transport {
+    width: clamp(244px, 100cqw - var(--safe-left) - var(--safe-right) - 392px, 360px);
+    grid-template-columns: minmax(0, 1fr) auto;
+    justify-items: stretch;
+    padding: 1px 6px 0 12px;
+  }
+  #venue:has(+ .song-menu) .timeline {
+    flex-direction: row;
+    width: 100%;
+    gap: 6px;
+  }
+  #venue:has(+ .song-menu) .track {
+    max-width: 100%;
+    justify-items: start;
+  }
+}
+@media (max-height: 479px) and (max-width: 479px) {
+  #venue:has(+ .song-menu) #progress {
+    height: 17px;
+  }
+}

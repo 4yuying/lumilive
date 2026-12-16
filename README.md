@@ -27,7 +27,7 @@ npm run dev
   - 15:04　HYPE SEEKER
 - 橫式歌回有 [70万人耐久](https://www.youtube.com/watch?v=tIBG9ymUNFU&t=3908s)、[音ずれの訪れですか？](https://www.youtube.com/watch?v=i9igSuaWcE4)、[音ズレの訪れ](https://www.youtube.com/watch?v=Gv52cL0bmTk)、[3D で 歌 う](https://www.youtube.com/watch?v=2nFCvxTjr-Q) 和 [残響散歌選段](https://www.youtube.com/watch?v=qKUB-P6qfAU&t=358s)。直式歌回另有 [今宵歌い狂う](https://www.youtube.com/watch?v=N6iEdW5cpzk&t=5992s)。內建時間表位於 `src/setlist.ts`，部分歌回含口白，時間為近似值。其他影片可貼上觀眾整理的時間軸分段。
 - 歌單的「點歌歌回」或網址結尾 `#DD882w-CWFI` 可開啟[直式歌回](https://www.youtube.com/live/DD882w-CWFI)。直式和橫式歌回共用同一座舞台。直式畫面以播放區中央為基準，藍紫與玫瑰歌回各有兩對音箱，依螢幕和操作區寬度等比排列，兩側光暈與柔焦只作用在網站繪製的舞台上。原片邊界外的內容無法還原，人物移動或切換鏡頭時仍可能出現接縫。
-- 手機直向時，視角和歌單在應援鍵上方。橫向看直式歌回時，左側可以切歌、設定和入場，右側可以應援及切換視角。旋轉螢幕會調整場地，沿用同一個播放器。
+- 點播放列的曲名，歌單會往上展開並標出目前的分段。再點曲名、按關閉或按 Esc 即可收起。手機螢幕較小時，展開歌單會暫時收起應援鍵和視角選單，仍可播放、暫停和拖曳進度。旋轉螢幕會調整場地，沿用同一個播放器。
 - 左下曲名與播放控制放在一起。拖曳進度條或按 J、K、L 鍵可倒退 10 秒、播放或暫停、快轉 10 秒。開啟「連續播放」時，片尾觀眾會拍手並立即接到下一支影片，開始播放後再恢復揮棒。預設開啟「沉靜模式」。播放後約 1.2 秒，場館工具列開始淡出。輕觸觀眾席、移動滑鼠或按 Esc 可喚回，停止操作約 2.8 秒後再淡出。暫停、操作選單、長按應援、使用聊天室或麥克風跟拍時會保留工具列。
 - 預設開啟「收起影片控制列」，使用 [YouTube 官方參數](https://developers.google.com/youtube/player_parameters) 隱藏進度列、音量與設定。標題、中央播放鍵和原生提示的時機由 YouTube 控制。依 [YouTube 開發者政策](https://developers.google.com/youtube/terms/developer-policies)，網站保留播放器的連結與互動。可在設定恢復控制列，切換時會重建播放器並盡量保留進度。若瀏覽器阻止自動播放，請再按一次左下播放鍵。
 - 若指定時間載入時遇到 [YouTube 播放錯誤 5](https://developers.google.com/youtube/iframe_api_reference#onError)，左下的圓箭頭會重試原位置。中斷或嵌入受限時，提示會保留在播放區。有其他影片時可按「跳到下一支影片」，即使關閉連播也能手動跳過同片的所有分段。「從頭播」只會讓這次觀看從影片開頭開始，原歌單和分享連結仍保留選段。左下的 YouTube 連結也會標示出錯時的播放時間，點擊可在原站繼續看。若影片限制嵌入播放（錯誤 101 或 150），也能用這個連結開啟原片。連播遇到這些無法播放的影片會自動略過。

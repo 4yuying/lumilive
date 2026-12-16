@@ -9,6 +9,9 @@ export class PlayerLayout {
   onResize?: () => void
   private header = document.querySelector('header')!
   private footer = document.querySelector('footer')!
+  private transport = document.getElementById('transport')!
+  private panel = document.getElementById('panel')!
+  private menuEdge = 0
   private topInset = 0
   private bottomInset = 0
   private sideControls = false
@@ -21,7 +24,7 @@ export class PlayerLayout {
     this.observer = new ResizeObserver(() => this.measure())
     // Device insets are toolbar padding. Observe them even if the browser
     // changes its safe area without changing the visible viewport size.
-    for (const part of [this.venue, this.header, this.footer])
+    for (const part of [this.venue, this.header, this.footer, this.transport])
       this.observer.observe(part, { box: 'border-box' })
     this.measure()
   }
@@ -54,8 +57,49 @@ export class PlayerLayout {
       }
       this.topInset = header.offsetHeight ? header.offsetTop + header.offsetHeight + gap : 0
       this.bottomInset = footer.offsetHeight ? this.height - footer.offsetTop + gap : 0
+      this.menuEdge = 0
+      if (this.panel.classList.contains('song-menu')) this.positionPlaylist()
     }
     this.onResize?.()
+  }
+
+  private positionPlaylist() {
+    const w = this.width,
+      h = this.height
+    const bar = this.transport.getBoundingClientRect()
+    const stacked = w < 480 || (h >= 540 && (w < 690 || (w < 1024 && h > w)))
+    const gap = w < 480 && h < 480 ? 4 : h < 540 ? 7 : 10
+    const bottom = Math.floor(bar.top - gap)
+    const headroom = Math.max(this.topInset, parseFloat(getComputedStyle(this.header).paddingTop) + gap)
+    const room = bottom - headroom
+    let width = w < 690 ? bar.width : Math.min(Math.max(bar.width, 316), 408)
+    let height = Math.min(540, Math.round(h * 0.61), room)
+    if (stacked) {
+      // Stack player, setlist and transport, keeping the original iframe live.
+      // Leave the lower edge of a landscape video in place on tall phones.
+      // Moving it under a new tab can send the first tap to the old iframe.
+      const portrait = this.venue.classList.contains('portrait')
+      const target = portrait ? 368 : 200
+      const preferred = !portrait && w < 690 ? Math.max(208, Math.round(h * 0.35)) : Math.round(h * 0.43)
+      height = Math.min(preferred, 450, room - 200 - gap, Math.max(208, room - target - gap))
+      this.topInset = headroom
+      this.bottomInset = h - bottom + height + gap
+    } else {
+      // Prefer the existing left margin. Only move the player if the menu
+      // would touch it. Short landscape phones keep the whole dock together.
+      if (h < 540) {
+        width = bar.width
+        height = room
+      } else {
+        width = Math.min(width, Math.max(308, Math.floor(w / 2 - h * 0.44 - bar.left - gap)))
+      }
+      this.menuEdge = Math.ceil(bar.left + width + gap)
+    }
+    const style = this.panel.style
+    style.setProperty('--menu-left', bar.left + 'px')
+    style.setProperty('--menu-bottom', h - bottom + 'px')
+    style.setProperty('--menu-width', width + 'px')
+    style.setProperty('--menu-height', height + 'px')
   }
 
   fit(song: Song, zoom: number) {
@@ -68,6 +112,7 @@ export class PlayerLayout {
     const minTop = sideControls ? 0 : this.topInset
     const bottom = sideControls ? 0 : this.bottomInset
     const available = Math.max(200, h - minTop - bottom)
+    const roomWidth = this.menuEdge ? Math.max(200, w - this.menuEdge - 8) : w
     let width: number, height: number
     if (portrait) {
       // Quantise both axes together. A 228 × 406 iframe, for example, only
@@ -77,7 +122,7 @@ export class PlayerLayout {
       const sideRoom = sideControls ? 238 : h < 540 ? 104 : 0
       const units = Math.min(
         Math.floor(available / 16),
-        Math.floor((w - sideRoom) / 9),
+        Math.floor(Math.min(w - sideRoom, roomWidth) / 9),
         Math.max(23, Math.round(target / 16)),
       )
       width = units >= 23 ? units * 9 : 200
@@ -93,15 +138,15 @@ export class PlayerLayout {
       // Keep the deck flush against horizontal video too. Prefer whole 16:9
       // units, with a 356 × 200 fallback where 368 × 207 would not fit.
       const units = Math.min(
-        Math.floor(w / 16),
+        Math.floor(roomWidth / 16),
         Math.floor(available / 9),
         Math.round(Math.min(maxWidth / 16, (h * zoom) / 9)),
       )
-      width = units >= 23 ? units * 16 : Math.min(w, 356)
+      width = units >= 23 ? units * 16 : Math.min(roomWidth, 356)
       height = units >= 23 ? units * 9 : 200
     }
     // Use the same pixel-rounded origin for both the iframe and the 3D projection.
-    const left = Math.round((w - width) / 2)
+    const left = Math.max(this.menuEdge, Math.round((w - width) / 2))
     const aim =
       !minTop && !bottom
         ? 0.5
