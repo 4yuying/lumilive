@@ -10,15 +10,28 @@
   bottom: var(--menu-bottom);
   width: var(--menu-width);
   height: var(--menu-height);
-  container: setlist / size;
-  border: 1px solid #d5d6ff40;
-  border-radius: 24px;
-  padding: 10px 13px 0;
-  background: linear-gradient(150deg, #212345f5, #0d0e26f5 70%);
-  box-shadow: inset 0 1px #ffffff0e, 0 10px 38px #01021559;
-  -webkit-backdrop-filter: blur(22px);
-  backdrop-filter: blur(22px);
+  container: setlist / inline-size;
+  border: 1px solid #ffffff24;
+  border-radius: 22px;
+  padding: 7px 7px 0;
+  background: linear-gradient(180deg, #ffffff17, #ffffff05 38%), #0c0d2a99;
+  box-shadow:
+    inset 0 1px 0 #ffffff2e,
+    0 14px 40px #01021566;
+  -webkit-backdrop-filter: blur(28px) saturate(170%);
+  backdrop-filter: blur(28px) saturate(170%);
   animation: open-setlist 160ms ease-out;
+}
+/* Beside the player, the list is only as tall as its shows. Stacked above
+   the transport, it keeps the height the player was placed around. */
+#panel.song-menu.fit {
+  height: auto;
+  max-height: var(--menu-height);
+}
+@media (prefers-reduced-transparency: reduce) {
+  #panel.song-menu {
+    background: #10112ef7;
+  }
 }
 @keyframes open-setlist {
   from {
@@ -30,35 +43,35 @@
     transform: translateY(0);
   }
 }
+/* The setlist button already names this list, so only its close button
+   stays, level with the tabs. */
 #panel.song-menu .heading {
-  position: static;
-  flex: none;
-  width: 100%;
+  position: absolute;
+  top: 7px;
+  right: 7px;
+  width: 38px;
+  height: 38px;
   padding: 0;
-  margin: 0 0 8px;
+  margin: 0;
   background: none;
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
 }
 .song-menu #heading {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  padding-left: 4px;
-  font-size: 17px;
-}
-.song-menu #heading svg {
-  color: #c4baff;
+  position: absolute;
+  clip-path: inset(50%);
 }
 .song-menu #close {
   flex: none;
+  width: 38px;
+  height: 38px;
   color: #dfdfff;
 }
 .song-menu #contents {
   min-height: 0;
   width: 100%;
   flex: 1;
-  gap: 9px;
+  gap: 7px;
   /* Show the choices after the native player's former hit area has moved. */
   animation: reveal-choices 120ms 40ms ease-out backwards;
 }
@@ -76,63 +89,66 @@
 .reduced .song-menu #contents {
   animation: none;
 }
+.song-menu .categories {
+  margin-right: 44px;
+  padding: 2px;
+  border-radius: 13px;
+  background: #04051a4d;
+  border-color: #ffffff17;
+}
 .song-menu .categories button {
   min-width: 0;
-  min-height: 48px;
-  gap: 3px;
-  padding: 3px 1px;
+  min-height: 32px;
+  padding: 2px;
+  border-radius: 11px;
   word-break: keep-all;
   overflow-wrap: anywhere;
-  line-height: 1.25;
+  line-height: 1.2;
+}
+.song-menu .categories svg {
+  display: none;
 }
 .song-menu #programs {
-  padding-bottom: 14px;
+  gap: 6px;
+  padding-bottom: 7px;
 }
 .song-menu #programs > .choice {
   gap: 10px;
-  padding: 12px;
+  padding: 9px 11px;
+}
+.song-menu .choice strong {
+  font-size: 14px;
+}
+.song-menu .choice em {
+  font-size: 11px;
+}
+/* Each chapter list joins its show across the gap between shows. */
+.song-menu .chapters {
+  margin-top: -6px;
+  padding: 0 5px 3px;
+}
+.song-menu .chapters summary,
+.song-menu .chapters button {
+  min-height: 34px;
+  font-size: 13px;
+}
+/* The chapter heading scrolls with its list, so no row slides under the
+   glass behind it. */
+.song-menu .chapters summary {
+  position: static;
+  font-size: 12px;
+  background: none;
 }
 .song-menu .chapters button[aria-current='true'] span {
   color: #d0c9ff;
 }
 #venue:has(+ .song-menu) #transport {
   border-color: #c0b5ff80;
-  background: linear-gradient(115deg, #292849f7, #12122ef0);
 }
 
-/* Keep the tabs pinned, even when there is only room for two chapter rows. */
-@container setlist (height < 380px) {
-  #panel.song-menu .heading {
-    position: absolute;
-    top: 10px;
-    right: 12px;
-    width: 44px;
-    height: 44px;
-    padding: 0;
-  }
-  .song-menu #heading {
-    position: absolute;
-    clip-path: inset(50%);
-  }
-  .song-menu .categories {
-    margin-right: 48px;
-  }
-  .song-menu .categories button {
-    font-size: 11px;
-    min-height: 36px;
-  }
-  .song-menu .categories svg {
-    display: none;
-  }
-  .song-menu #contents {
-    gap: 6px;
-  }
-  .song-menu #programs > .choice {
-    padding: 8px;
-  }
-  .song-menu .chapters summary {
-    position: static;
-  }
+/* With room for only two chapter rows, tighten the shows as well. */
+#panel.song-menu.low #programs > .choice {
+  padding-block: 7px;
 }
 @container setlist (width < 300px) {
   .song-menu .categories button {

@@ -16,7 +16,7 @@ const browser = await chromium.launch({
   args: ['--enable-unsafe-swiftshader', '--mute-audio'],
 })
 const errors = []
-async function visit(width, height, isMobile = false, hash = '#qKUB-P6qfAU') {
+async function visit(width, height, isMobile = false, hash = '#qKUB-P6qfAU', tips = false) {
   const page = await browser.newPage({ viewport: { width, height }, isMobile, hasTouch: isMobile })
   page.setDefaultTimeout(12000)
   page.on('pageerror', (e) => errors.push(e.message))
@@ -25,6 +25,15 @@ async function visit(width, height, isMobile = false, hash = '#qKUB-P6qfAU') {
   })
   // Exercise the local room independently of network conditions or ads.
   await page.route(/https:\/\/www\.youtube\.com\//, (r) => r.abort())
+  // First-visit tips hold the controls in view, so other checks start as a returning viewer.
+  if (!tips)
+    await page.addInitScript(() => {
+      try {
+        localStorage.setItem('lumilive.guide', 'done')
+      } catch {
+        /* Blocked player frames have no storage. */
+      }
+    })
   await page.goto(url + hash, { waitUntil: 'domcontentloaded' })
   await page.waitForSelector('#cheers .bubble')
   assert.equal(await page.locator('#venue.flat').count(), 0, 'WebGL venue is active')
@@ -82,6 +91,147 @@ async function mockPlayer(page, seconds) {
     }
     window.onYouTubeIframeAPIReady()
   }, seconds)
+}
+// Run the page clock faster, so timed steps finish without long waits.
+async function clockSpeed(page, speed) {
+  await page.evaluate((speed) => {
+    if (!window.setClockSpeed) {
+      const real = performance.now.bind(performance)
+      let base = real()
+      let shown = base
+      let rate = 1
+      performance.now = () => {
+        const now = real()
+        shown += (now - base) * rate
+        base = now
+        return shown
+      }
+      window.setClockSpeed = (next) => {
+        performance.now()
+        rate = next
+      }
+    }
+    window.setClockSpeed(speed)
+  }, speed)
+}
+async function firstVisitTips() {
+  const page = await visit(1440, 900, false, '#qKUB-P6qfAU', true)
+  await mockPlayer(page, 0)
+  const tip = page.locator('#guide')
+  const step = (n) =>
+    page.waitForFunction((n) => document.querySelector('#guide b').textContent.startsWith(n + ' '), n)
+  // Tips sit beside the controls, never over the player, and let every tap through.
+  const clear = () =>
+    page.evaluate(() => {
+      const node = document.querySelector('#guide')
+      const box = node.getBoundingClientRect()
+      const player = document.querySelector('#ytstage').getBoundingClientRect()
+      return (
+        getComputedStyle(node).pointerEvents === 'none' &&
+        (box.bottom <= player.top ||
+          box.top >= player.bottom ||
+          box.right <= player.left ||
+          box.left >= player.right)
+      )
+    })
+  await tip.waitFor()
+  assert.match(await tip.textContent(), /^1 \/ 3/)
+  assert.ok(await clear(), 'the first tip leaves the player alone')
+  assert.equal(await page.locator('#transport.guided').count(), 1)
+  await page.click('#playback')
+  await step(2)
+  assert.equal(await page.locator('#cheers.guided').count(), 1)
+  assert.ok(await clear(), 'the cheer tip leaves the player alone')
+  // Quiet mode keeps the controls a tip explains in view.
+  await page.waitForTimeout(3500)
+  assert.equal(await page.locator('#venue.resting').count(), 0, 'the tip holds the controls in view')
+  assert.ok(await tip.isVisible())
+  // A tip hidden by an open menu keeps its time. At five times speed, four
+  // seconds would use up the cheer tip if hidden time counted.
+  await page.click('#settings')
+  await tip.waitFor({ state: 'hidden' })
+  await clockSpeed(page, 5)
+  await page.waitForTimeout(4000)
+  await clockSpeed(page, 1)
+  await page.click('#close')
+  await tip.waitFor()
+  assert.match(await tip.textContent(), /^2 \/ 3/)
+  await page.click('#cheers [data-kind="heart"]')
+  await step(3)
+  assert.equal(await page.locator('.views.guided').count(), 1)
+  // Opening the camera menu ends the tips, then quiet mode resumes.
+  await page.click('#view')
+  await tip.waitFor({ state: 'hidden' })
+  assert.equal(await page.locator('.guided').count(), 0)
+  assert.equal(await page.evaluate(() => localStorage.getItem('lumilive.guide')), 'done')
+  await page.click('#close')
+  await page.waitForSelector('#venue.resting')
+  // The next visit starts without tips. Replaying them mid-show starts from
+  // the first, which then steps aside by itself.
+  await page.reload({ waitUntil: 'domcontentloaded' })
+  await page.waitForSelector('#cheers .bubble')
+  await page.waitForTimeout(400)
+  assert.ok(await tip.isHidden(), 'tips do not return on the next visit')
+  await mockPlayer(page, 0)
+  await page.click('#playback')
+  await page.click('#settings')
+  await page.click('#replay-guide')
+  await page.locator('#panel').waitFor({ state: 'hidden' })
+  await tip.waitFor()
+  assert.match(await tip.textContent(), /^1 \/ 3/)
+  await clockSpeed(page, 5)
+  await step(2)
+  await page.close()
+}
+async function sidewaysTips() {
+  // A sideways phone has no room for a tip beside the player. The tips wait
+  // for a layout that fits instead of counting as seen.
+  const page = await visit(844, 390, true, '#qKUB-P6qfAU', true)
+  await mockPlayer(page, 0)
+  await page.tap('#playback')
+  // Keep the controls awake from the crowd beside the player, which can't see
+  // pointer moves over its frame. At five times speed, eight seconds would use
+  // up both remaining tips if a tip with no room still counted.
+  await clockSpeed(page, 5)
+  for (let i = 0; i < 16; i++) {
+    await page.mouse.move(720 + i, 200)
+    await page.waitForTimeout(500)
+  }
+  await clockSpeed(page, 1)
+  assert.equal(await page.locator('#venue.resting').count(), 0, 'the crowd kept the controls awake')
+  assert.ok(await page.locator('#guide').isHidden())
+  assert.equal(await page.evaluate(() => localStorage.getItem('lumilive.guide')), null)
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.mouse.move(200, 600)
+  await page.locator('#guide').waitFor()
+  assert.match(await page.locator('#guide').textContent(), /^2 \/ 3/)
+  await page.close()
+}
+async function measuredTempo() {
+  // Tapping a tempo in the settings retunes the effects and the hint says so.
+  // This song is preset at 171 BPM, so 120 taps it down to a stream.
+  const page = await visit(1440, 900)
+  await page.click('#settings')
+  const hint = page.locator('#effects-hint')
+  assert.match(await hint.textContent(), /^每首歌自動判斷，目前為「演唱會」/)
+  // Four taps exactly half a second apart, whatever the speed of this machine.
+  await page.evaluate(() => {
+    const real = performance.now.bind(performance)
+    const start = real() - 1500
+    for (let i = 0; i < 4; i++) {
+      performance.now = () => start + i * 500
+      document.querySelector('#tap-tempo').click()
+    }
+    performance.now = real
+  })
+  await page.waitForFunction(() =>
+    document.querySelector('#effects-hint').textContent.startsWith('依實測速度判斷，目前為「歌回」'),
+  )
+  await page.click('#reset-tempo')
+  await page.waitForFunction(() =>
+    document.querySelector('#effects-hint').textContent.startsWith('每首歌自動判斷，目前為「演唱會」'),
+  )
+  await page.close()
 }
 async function quietPhone() {
   const page = await visit(390, 844, true, '')
@@ -444,6 +594,30 @@ async function newConcerts() {
   await page.click('[data-group="horizontal"]')
   await page.locator('.choice').filter({ hasText: '70万人耐久' }).click()
   await source('tIBG9ymUNFU', 3908, 'ひゅるりらぱっぱ')
+  // Compare the rendered rig with the front shot's 1280-wide landmarks.
+  // Isolate the wall so a sweeping spotlight cannot pass as a white post.
+  await page.waitForFunction(() => !!window.studioView.stage.root.getObjectByName('lilac-backdrop'))
+  const roof = await page.evaluate(() => {
+    const { stage, renderer, camera, canvas } = window.studioView
+    const screen = document.getElementById('ytstage').getBoundingClientRect()
+    const view = canvas.getBoundingClientRect()
+    const gl = renderer.getContext()
+    renderer.render(stage.root.getObjectByName('lilac-backdrop'), camera)
+    const scale = gl.drawingBufferWidth / view.width
+    const row = new Uint8Array(gl.drawingBufferWidth * 4)
+    const y = gl.drawingBufferHeight - Math.ceil((screen.top - view.top) * scale)
+    gl.readPixels(0, y, row.length / 4, 1, gl.RGBA, gl.UNSIGNED_BYTE, row)
+    const center = screen.left - view.left + screen.width / 2
+    const red = (offset) => row[4 * Math.floor((center + (screen.width * offset) / 1280) * scale)]
+    return [-1, 1].map((side) => ({
+      supports: [380, 405, 568, 592].map((x) => red(side * x)),
+      gaps: [230, 392, 580].map((x) => red(side * x)),
+    }))
+  })
+  for (const { supports, gaps } of roof) {
+    assert.ok(Math.min(...supports) > 150, 'uprights reach the video ' + supports)
+    assert.ok(Math.max(...gaps) < 142, 'no extra panels or doubled supports ' + gaps)
+  }
   for (const [id, start, title] of [
     ['N6iEdW5cpzk', 5992, 'きゅうくらりん'],
     ['tIBG9ymUNFU', 3822, 'ひゅるりらぱっぱ'],
@@ -590,6 +764,29 @@ async function join(page, name, color) {
 }
 async function checkCrowdSignals(page, touch = false) {
   await observeStage(page)
+  // A stick can be just below the player, inside the floor blur. Check
+  // that only the scenery is in the framebuffer when it is sampled.
+  const passes = await page.evaluate(() => {
+    const view = window.studioView
+    const { renderer, crowd } = view
+    const order = []
+    const copy = renderer.copyFramebufferToTexture
+    const arm = crowd.root.children.find((mesh) => mesh.visible && mesh.material.defines.ARM)
+    const before = arm.onBeforeRender
+    try {
+      renderer.copyFramebufferToTexture = function (...args) {
+        order.push('stage')
+        return copy.apply(this, args)
+      }
+      arm.onBeforeRender = () => order.push(renderer.autoClear ? 'cleared' : 'foreground')
+      view.draw(performance.now())
+      return order
+    } finally {
+      renderer.copyFramebufferToTexture = copy
+      arm.onBeforeRender = before
+    }
+  })
+  assert.deepEqual(passes, ['stage', 'foreground'])
   // Finish with the first-person wave for the phone rotation check.
   for (const [shortcut, kind] of [
     ['3', 'clap'],
@@ -686,17 +883,9 @@ async function validate(page, label) {
     const spill = document.querySelector('#spill')
     const edge = spill.getBoundingClientRect()
     const glow = spill.querySelector('.floor-glow')
-    const floor = glow.getBoundingClientRect()
     if (['left', 'right', 'top', 'bottom'].some((side) => edge[side] !== screen[side]))
       issues.push('venue lights do not follow the player')
-    if (
-      floor.top !== screen.bottom ||
-      !floor.height ||
-      floor.left > screen.left ||
-      floor.right < screen.right ||
-      getComputedStyle(glow).pointerEvents !== 'none'
-    )
-      issues.push('floor glow missing, misaligned or blocking input')
+    if (glow.getClientRects().length) issues.push('flat floor glow covering the WebGL audience')
     if (document.querySelector('#venue.portrait')) {
       for (const side of ['::before', '::after']) {
         const wing = getComputedStyle(spill, side)
@@ -760,6 +949,9 @@ try {
   await playlistDock()
   await personalPlaylist(visit, mockPlayer)
   await quietPhone()
+  await firstVisitTips()
+  await sidewaysTips()
+  await measuredTempo()
   await concertChapters()
   await weekendTenChapters()
   await newConcerts()
@@ -842,7 +1034,7 @@ try {
   assert.equal(await a.textContent('#follow span'), '120 BPM')
   assert.ok(await a.isVisible('#beat-meter'))
   await a.click('#reset-tempo')
-  assert.equal(await a.textContent('#follow span'), '跟拍')
+  assert.equal(await a.textContent('#follow span'), '節拍')
   assert.equal(await a.textContent('#tempo'), '171 BPM')
   assert.ok(await a.isHidden('#beat-meter'))
   assert.ok(await a.isChecked('[name=mood][value=auto]'))

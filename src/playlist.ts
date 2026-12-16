@@ -38,7 +38,17 @@ function revealPlaying(body: HTMLElement) {
 export class Playlist {
   private queue: SongQueue
   private player: StagePlayer
-  private resize = new ResizeObserver(([entry]) => revealPlaying(entry.target as HTMLElement))
+  // Keep the playing song in view when the room for the list changes. A list
+  // that fits its shows also grows when a viewer opens chapters, so leave it
+  // where they are reading then.
+  private room = { width: -1, content: -1 }
+  private resize = new ResizeObserver(([entry]) => {
+    const body = entry.target as HTMLElement
+    const width = entry.contentRect.width
+    const browsing = width === this.room.width && body.scrollHeight !== this.room.content
+    this.room = { width, content: body.scrollHeight }
+    if (!browsing) revealPlaying(body)
+  })
   constructor(player: StagePlayer) {
     this.player = player
     this.queue = new SongQueue(() => player.song)
@@ -87,6 +97,7 @@ export class Playlist {
     body.id = 'programs'
     host.replaceChildren(tabs, body)
     this.resize.disconnect()
+    this.room = { width: -1, content: -1 }
     this.resize.observe(body)
     const current = this.player.song
     const show = (group: Group) => {
@@ -109,7 +120,7 @@ export class Playlist {
         const title = document.createElement('strong')
         const detail = document.createElement('small')
         title.textContent = t(song.title)
-        detail.textContent = '音ノ乃のの · ' + t(song.label)
+        detail.textContent = t(song.label)
         caption.append(title, detail)
         button.append(number, caption)
         if (selected) button.append(createElement(Check))
@@ -117,10 +128,6 @@ export class Playlist {
         body.append(button)
         this.addChapters(song, body, choose, selected)
       })
-      const help = document.createElement('p')
-      help.className = 'fine'
-      help.textContent = t('點選場次播放，展開分段可直接選歌。')
-      body.append(help)
       body.scrollTop = 0
       revealPlaying(body)
     }

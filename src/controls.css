@@ -25,6 +25,8 @@ footer {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
   grid-template-areas: 'transport cheers views';
+  /* The three cards share one height, so their edges line up. */
+  align-items: stretch;
   gap: 8px 14px;
   bottom: clamp(16px, 3.7cqh, 42px);
   padding-bottom: var(--safe-bottom);
@@ -95,22 +97,32 @@ footer {
   width: 18px;
   height: 18px;
 }
+/* Frosted glass over the hall. The lights behind show through as soft
+   colour, with a bright rim along the top edge. */
 .tools,
 .views,
 #transport,
 #cheers,
 #show {
-  border: 1px solid #d5d6ff38;
-  background: linear-gradient(150deg, #222443ab, #0a0a23c9);
+  border: 1px solid #ffffff21;
+  background: linear-gradient(180deg, #ffffff1a, #ffffff05 45%, #ffffff0a), #0b0c2a6b;
   box-shadow:
-    inset 0 1px 0 #edeaff13,
-    0 6px 22px #01021330;
-  -webkit-backdrop-filter: blur(18px) saturate(140%);
-  backdrop-filter: blur(18px) saturate(140%);
-  border-radius: 32px;
+    inset 0 1px 0 #ffffff2b,
+    0 10px 30px #0203193d;
+  -webkit-backdrop-filter: blur(24px) saturate(170%);
+  backdrop-filter: blur(24px) saturate(170%);
+  border-radius: 24px;
 }
-.tools,
-.views {
+@media (prefers-reduced-transparency: reduce) {
+  .tools,
+  .views,
+  #transport,
+  #cheers,
+  #show {
+    background: #10112ef2;
+  }
+}
+.tools {
   padding: 2px;
 }
 .round,
@@ -164,11 +176,20 @@ footer {
   text-overflow: ellipsis;
   overflow: hidden;
 }
+/* The title size follows the stage width. Registering it resolves that
+   width here, before the title's own container below. */
+@property --title-size {
+  syntax: '<length>';
+  inherits: true;
+  initial-value: 17px;
+}
 .track {
+  container: track / inline-size;
   min-width: 0;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   align-items: center;
+  gap: 1px;
   text-shadow: 0 2px 8px #040318;
 }
 #transport {
@@ -177,11 +198,12 @@ footer {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
+  align-content: center;
   width: min(100%, 424px);
-  padding: 10px 14px 4px 20px;
-  gap: 3px 12px;
-  border-radius: 26px;
-  background: linear-gradient(115deg, #212244e8, #0b0c26db);
+  --title-size: clamp(16px, 1.45cqw, 20px);
+  padding: 6px 12px 1px 18px;
+  gap: 0 10px;
+  border-radius: 22px;
 }
 .play-buttons,
 .play-times {
@@ -281,7 +303,7 @@ footer {
   display: block;
   appearance: none;
   width: 100%;
-  height: 26px;
+  height: 20px;
   border: none;
   margin: 0;
   padding: 0;
@@ -317,8 +339,8 @@ footer {
   cursor: default;
 }
 #playback {
-  width: 48px;
-  height: 48px;
+  width: 44px;
+  height: 44px;
   border-radius: 50%;
   border: 1px solid #f2f1ffbd;
   color: #171635;
@@ -335,8 +357,8 @@ footer {
 }
 #playback svg {
   fill: currentColor;
-  width: 20px;
-  height: 20px;
+  width: 18px;
+  height: 18px;
 }
 #playback:is([data-state='paused'], [data-state='blocked']) svg {
   margin-left: 3px;
@@ -349,23 +371,94 @@ footer {
 #playback:is([data-state='ended'], [data-state='error']) svg {
   fill: none;
 }
-#songs,
-#artist {
-  justify-self: start;
+#title {
+  font-size: var(--title-size);
+  font-weight: 640;
+  line-height: 1.2;
+  letter-spacing: -0.02em;
+}
+/* The setlist sits with the artist, where a viewer looks for more songs. */
+.byline {
+  display: flex;
+  align-items: center;
+  gap: 8px;
   min-width: 0;
-  max-width: 100%;
+  min-height: 22px;
+}
+#artist {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
   text-shadow: inherit;
   border-radius: 5px;
 }
-#songs strong {
-  font-size: clamp(17px, 1.65cqw, 23px);
-  font-weight: 640;
-  letter-spacing: -0.02em;
-}
-#songs svg,
 #view svg:last-child {
-  width: 16px;
-  color: #cecdf0;
+  display: none;
+}
+/* The setlist is how a viewer picks a show, so it reads as a button rather
+   than a small arrow. */
+#songs {
+  position: relative;
+  flex: none;
+  height: 22px;
+  gap: 4px;
+  padding: 0 9px 0 7px;
+  border-radius: 11px;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1;
+  color: #e6e2ff;
+  background: #ffffff17;
+  box-shadow: inset 0 0 0 1px #ffffff21;
+  transition: background 0.18s;
+}
+/* Reach a little past the small tag, though not into the progress bar. */
+#songs::after {
+  content: '';
+  position: absolute;
+  inset: -8px -4px 0;
+}
+#songs svg {
+  width: 14px;
+  height: 14px;
+  color: #d0c9ff;
+}
+#songs[aria-expanded='true'] {
+  color: #fff;
+  background: #beb5ff45;
+}
+/* With little room beside the artist, or a timestamped link to keep whole,
+   the tag keeps only its icon. */
+@container track (width < 190px) {
+  #songs {
+    padding: 0 6px;
+  }
+  #songs span {
+    position: absolute;
+    clip-path: inset(50%);
+  }
+}
+/* After an error, the artist row holds the timestamped YouTube link, which
+   must stay whole. The tag moves up beside the title instead. */
+#transport:has(#playback-error:not([hidden])) .track {
+  grid-template-columns: minmax(0, max-content) auto;
+  justify-content: start;
+  column-gap: 6px;
+}
+#transport:has(#playback-error:not([hidden])) .byline {
+  display: contents;
+}
+#transport:has(#playback-error:not([hidden])) #artist {
+  grid-column: 1 / -1;
+  justify-self: start;
+}
+#transport:has(#playback-error:not([hidden])) #songs {
+  grid-area: 1 / 2;
+  padding: 0 6px;
+}
+#transport:has(#playback-error:not([hidden])) #songs span {
+  position: absolute;
+  clip-path: inset(50%);
 }
 #artist {
   font-size: 14px;
@@ -373,7 +466,7 @@ footer {
   color: #c9cbe8;
   gap: 5px;
   line-height: 1.3;
-  min-height: 24px;
+  min-height: 22px;
   white-space: nowrap;
 }
 #artist svg {
@@ -388,6 +481,10 @@ footer {
 .views {
   grid-area: views;
   justify-self: end;
+  align-items: stretch;
+  padding: 5px;
+  gap: 2px;
+  border-radius: 22px;
 }
 .flat .views {
   display: none;
@@ -404,14 +501,6 @@ footer {
 }
 #follow svg {
   color: #bbb2ff;
-}
-#follow::after {
-  content: '';
-  width: 1px;
-  height: 18px;
-  background: #e3e0ff30;
-  position: absolute;
-  right: 0;
 }
 #follow:is(.listening, .locked) svg {
   color: #80ffe2;
@@ -437,47 +526,76 @@ footer {
   box-shadow: 0 0 8px #72f7ce99;
 }
 #follow.locked {
-  font-size: 13px;
   font-variant-numeric: tabular-nums;
-}
-#view svg:last-child,
-#songs svg {
-  transition: transform 0.2s;
-}
-:is(#songs, #view)[aria-expanded='true'] svg:last-child {
-  transform: rotate(180deg);
 }
 :is(.round, .pill)[aria-expanded='true'] {
   background: #beb5ff36;
   color: #e2dcff;
 }
-:is(#songs, #attendees)[aria-expanded='true'] {
+#attendees[aria-expanded='true'] {
   color: #ccc2ff;
+}
+/* The two view controls match the cheers beside them: an icon over a short
+   label, filling the card. */
+.views .pill {
+  flex-direction: column;
+  height: auto;
+  padding: 0 10px;
+  gap: 5px;
+  border-radius: 17px;
+  font-size: 13px;
+}
+.views .pill svg {
+  width: 22px;
+  height: 22px;
+}
+/* Even short labels make a tile, while an icon alone keeps 44px. */
+.views .pill span {
+  min-width: 3em;
+  text-align: center;
 }
 
 /* One continuous surface keeps the four actions in easy reach. The
    highlights follow each button's own light colour. */
 #cheers {
   grid-area: cheers;
-  padding: 6px;
+  align-items: stretch;
+  padding: 5px;
   gap: 2px;
-  background:
-    linear-gradient(180deg, #afb6ff0e, transparent 60%),
-    linear-gradient(108deg, #201f40d6, #0d1026e6 50%, #1a1836db);
-  border-radius: 30px;
-  box-shadow:
-    inset 0 1px 0 #ffffff12,
-    0 10px 38px #01021255;
+  border-radius: 22px;
+}
+/* The heat of the room. Every cheer in the hall fills it, and a full bar
+   fires the finale on stage. */
+#cheers {
+  position: relative;
+}
+#cheers::after {
+  content: '';
+  position: absolute;
+  left: 24px;
+  right: 24px;
+  bottom: 3px;
+  height: 3px;
+  border-radius: 2px;
+  background: linear-gradient(90deg, #7fd8ff, #c39bff 55%, #ff8fd2);
+  box-shadow: 0 0 10px #c39bffb0;
+  transform-origin: left;
+  transform: scaleX(var(--heat, 0));
+  opacity: min(1, calc(var(--heat, 0) * 4));
+  transition:
+    transform 0.25s ease-out,
+    opacity 0.25s;
+  pointer-events: none;
 }
 #cheers button {
   position: relative;
   flex-direction: column;
-  width: clamp(76px, 6.55cqw, 92px);
-  height: 74px;
-  border-radius: 23px;
+  width: clamp(72px, 6.2cqw, 86px);
+  min-height: 64px;
+  border-radius: 17px;
   font-weight: 550;
   font-size: 13px;
-  gap: 4px;
+  gap: 3px;
   color: #f0efff;
   isolation: isolate;
   white-space: nowrap;
@@ -492,8 +610,8 @@ footer {
 #cheers .bubble {
   display: grid;
   place-items: center;
-  width: 38px;
-  height: 38px;
+  width: 34px;
+  height: 34px;
   color: var(--tone);
   position: relative;
   transition: transform 0.21s cubic-bezier(0.18, 0.9, 0.28, 1.4);
@@ -508,8 +626,8 @@ footer {
   z-index: -1;
 }
 #cheers svg {
-  width: 32px;
-  height: 32px;
+  width: 29px;
+  height: 29px;
   overflow: visible;
   filter: drop-shadow(0 0 6px color-mix(in srgb, var(--tone) 45%, transparent));
 }
@@ -535,8 +653,8 @@ footer {
 }
 #cheers [data-kind='wave'] svg {
   transform-origin: 35% 72%;
-  width: 35px;
-  height: 35px;
+  width: 32px;
+  height: 32px;
 }
 #cheers [data-kind='wave'] .bubble {
   color: color-mix(in srgb, var(--tone), #98e3ff 45%);
@@ -588,6 +706,9 @@ body:not(.reduced) #cheers button:active:not(.holding)::after {
   #artist:hover {
     color: #bfdbff;
   }
+  #songs:hover {
+    background: #ffffff26;
+  }
   #cheers button:hover:not(.flash, .holding) {
     background: #f2edff0d;
   }
@@ -605,9 +726,111 @@ body:not(.reduced) #cheers button:active:not(.holding)::after {
 .reduced #venue #cheers button .bubble {
   transform: none;
 }
+/* A keyboard can cheer with 1 to 4. Show the keys where there is room. */
+#cheers kbd {
+  display: none;
+}
+@media (hover: hover) and (pointer: fine) {
+  @container venue (width >= 1020px) and (height >= 615px) {
+    #cheers kbd {
+      display: block;
+      position: absolute;
+      top: 6px;
+      right: 8px;
+      min-width: 15px;
+      padding: 0 3px;
+      border-radius: 4px;
+      font:
+        600 10px/14px 'Space Grotesk Variable',
+        sans-serif;
+      color: #d9d6ffa6;
+      box-shadow: inset 0 0 0 1px #d9d6ff38;
+      pointer-events: none;
+    }
+  }
+}
 @media (prefers-reduced-motion: reduce) {
   #cheers button:is(:hover, :active) .bubble,
   button:active {
     transform: none;
+  }
+}
+
+/* First-visit tips point at the control they explain. They sit in the crowd,
+   never over the video, and let every tap through. */
+#guide {
+  position: absolute;
+  z-index: 4;
+  width: max-content;
+  max-width: min(300px, calc(100% - 20px));
+  padding: 9px 14px 11px;
+  border-radius: 16px;
+  color: #f4f2ff;
+  font-size: 13px;
+  line-height: 1.5;
+  background: linear-gradient(150deg, #2c2959f5, #16153cf5);
+  border: 1px solid #c9c2ff59;
+  box-shadow:
+    0 10px 30px #02011a8a,
+    0 0 24px #9d8cff30;
+  pointer-events: none;
+  animation: guide-in 0.32s ease-out;
+}
+#guide b {
+  display: block;
+  margin-bottom: 1px;
+  font:
+    600 11px/1.5 'Space Grotesk Variable',
+    sans-serif;
+  letter-spacing: 0.06em;
+  color: #ab9fff;
+}
+#guide p {
+  margin: 0;
+  /* Keep a last word or character from wrapping alone. */
+  text-wrap: pretty;
+}
+#guide::after {
+  content: '';
+  position: absolute;
+  left: calc(var(--arrow, 50%) - 6px);
+  bottom: -7px;
+  width: 12px;
+  height: 12px;
+  background: #18173e;
+  border: solid #c9c2ff59;
+  border-width: 0 1px 1px 0;
+  transform: rotate(45deg);
+}
+#guide.below::after {
+  top: -7px;
+  bottom: auto;
+  background: #2b2858;
+  border-width: 1px 0 0 1px;
+}
+@keyframes guide-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+#guide.apart::after {
+  display: none;
+}
+.reduced #guide {
+  animation: none;
+}
+.guided {
+  outline: 2px solid #b9adffb3;
+  outline-offset: 3px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  body:not(.reduced) .guided {
+    animation: guided 1.8s ease-in-out infinite;
+  }
+}
+@keyframes guided {
+  50% {
+    outline-color: #b9adff38;
   }
 }

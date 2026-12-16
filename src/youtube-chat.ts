@@ -32,6 +32,8 @@ export class ChatError extends Error {}
 export type GrantSession = { token: string; expires: number }
 export type ChatTarget = { chatId: string; channel: string; title: string }
 
+export const entryAuthorization: { session?: GrantSession } = {}
+
 let sdk: Promise<Identity> | undefined
 export function loadIdentity() {
   if (!sdk) {

@@ -63,6 +63,9 @@ export class Rhythm {
   private spectrum = new Uint8Array(1024)
   private detector: BeatDetector
   private detected: number | null = null
+  // The last tempo the microphone locked on to for this track. Brief gaps in
+  // detection keep it, so the stage effects don't switch with them.
+  private heard: number | null = null
   private taps: number[] = []
   private manual: number | null = null
   private lastTap = 0
@@ -83,6 +86,11 @@ export class Rhythm {
 
   private get bpm() {
     return this.manual ?? this.detected ?? this.song.bpm
+  }
+
+  /** A tempo this viewer measured for the current track, by tapping or with the microphone. */
+  get measured() {
+    return this.manual ?? this.heard
   }
 
   untilBeat(beats: number, minimumMs = 180) {
@@ -110,6 +118,11 @@ export class Rhythm {
     return this.state === 'on' ? this.detector.accent : 0
   }
 
+  /** The accent comes from the microphone, not from a tapped tempo. */
+  get listening() {
+    return !this.manual && this.state === 'on'
+  }
+
   // Integrate changes in tempo. Multiplying the full playhead by a new BPM
   // would jump every spectator's arms when a fresh estimate comes in.
   advance(song: Track, dt: number, playbackSeconds: number | null, playbackRate: number) {
@@ -119,6 +132,7 @@ export class Rhythm {
       this.taps = []
       this.detector = new BeatDetector(song.bpm)
       this.detected = null
+      this.heard = null
       this.refresh()
     }
     // Preset tracks use the public playback clock. A measured tempo is
@@ -141,6 +155,7 @@ export class Rhythm {
     const next = this.detector.sample(this.context.currentTime, this.spectrum, this.context.sampleRate)
     if (next !== this.detected) {
       this.detected = next
+      if (next) this.heard = next
       this.refresh()
     }
     this.raf = requestAnimationFrame(this.sample)
@@ -201,6 +216,7 @@ export class Rhythm {
     this.detector.reset()
     this.state = 'off'
     this.detected = null
+    this.heard = null
     this.refresh()
   }
 
@@ -263,7 +279,7 @@ export class Rhythm {
           ? labels.waiting
           : labels.auto
     button.title = button.ariaLabel = [t('螢光棒跟拍'), mode, tempo].join(' · ')
-    button.querySelector('span')!.textContent = locked ? tempo : t('跟拍')
+    button.querySelector('span')!.textContent = locked ? tempo : t('節拍')
   }
 
   private refresh() {

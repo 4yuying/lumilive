@@ -48,20 +48,41 @@ const lilacWall = /* glsl */ `
     float ceiling=smoothstep(7.07,7.24,y);
     vec3 roof=mix(vec3(.35,.33,.57),vec3(.055,.042,.16),smoothstep(9.,17.,y));
     roof+=vec3(.11,.12,.17)*mark(y-7.57,.64);
+    // The bowed fascia meets the top of the 16:9 shot at the outer uprights.
+    // Continue its curve and the three recessed lights in wall coordinates.
+    float arch=y-8.80-.20*square(min(x,7.1)/7.1);
+    float canopy=(1.-smoothstep(7.,7.12,x))*smoothstep(8.45,8.65,y);
+    float lens=length(vec2(min(x,abs(x-1.20)),(y-9.045)*2.7));
+    vec3 soffit=vec3(.31,.295,.50)+vec3(.075,.075,.10)*exp(-3.5*abs(arch));
+    soffit+=.04*mark(arch-.105,.014);
+    soffit+=.09*exp(-3.*square(lens));
+    soffit=mix(soffit,vec3(.265,.245,.44),mark(lens-.208,.029));
+    soffit=mix(soffit,pearl,mark(lens,.182));
+    roof=mix(roof,soffit,canopy*(1.-smoothstep(.36,1.20,arch)));
     float crossbar=abs(fract((x-.4)/1.64)-.5)*1.64;
     float band=abs(mod(y-7.7+1.45,2.9)-1.45);
     float brace=max(mark(band-.42,.04),mark(band-abs(crossbar-.41),.036)*mark(band,.40));
     roof=mix(roof,pearl,brace*(1.-smoothstep(8.,16.,y)*.8));
     wall=mix(wall,roof,ceiling);
     wall=mix(wall,pearl,mark(y-7.18,.085));
-    // Narrow recessed channels between the wings.
+    // Only the wings carry recessed panels. Repeating them across the
+    // centre would leave two chopped rectangles just above the video.
     float col=bay-.018*(y-4.);
-    float side=1.-smoothstep(8.93,9.1,y);
+    float side=smoothstep(7.2,7.45,x)*(1.-smoothstep(9.06,10.14,y));
     wall=mix(wall,violet,side*(1.-smoothstep(.52,.57,col)));
-    float post=x<8. ? min(abs(x-7.1),abs(abs(x-4.75)-.19)) : abs(col-.62);
-    wall=mix(wall,pearl,(1.-smoothstep(10.12,10.2,y))*mark(post,.082));
     wall=mix(wall,vec3(.729,.693,.885)+.029*y/9.,side*(1.-smoothstep(.31,.34,col)));
     wall+=.075*mark(col-.30,.015)*side;
+    // At the top edge the two inner supports sit 380 and 405 pixels
+    // from centre in the 1280-wide recording. The outer pair frames the wings.
+    float inner=min(abs(x-4.75),abs(x-5.0625));
+    float outer=min(abs(x-7.10),abs(x-7.40));
+    float posts=max(mark(inner,.055),mark(outer,.073));
+    // Round off the suspension points in a shallow cove so a cut to
+    // a different camera doesn't leave bright white ends at the seam.
+    float cove=1.-smoothstep(.015,.24,abs(y-9.));
+    float uprights=x<8. ? posts*(1.-.48*cove) : mark(col-.62,.082);
+    wall+=.10*cove*exp(-32.*square(min(inner,outer)));
+    wall=mix(wall,pearl,(1.-smoothstep(10.14,10.2,y))*uprights);
     if(y<1.38) {
       float stripe=.5+.5*cos(13.1*d);
       wall=mix(vec3(.736,.732,.935),vec3(.804,.801,1.),stripe);
@@ -113,6 +134,7 @@ export function sessionStage(theme: 'night' | 'lilac', lights: ShowLights): T.Gr
       `,
     }),
   )
+  wall.name = theme + '-backdrop'
   group.add(wall)
   const beams = spotlights(lights)
   const dots: number[] = []

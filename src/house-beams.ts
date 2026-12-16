@@ -154,6 +154,8 @@ export function houseBeams(lights: ShowLights) {
   })
   const mesh = new T.InstancedMesh(new T.PlaneGeometry(2, 2), material, count * 3)
   mesh.frustumCulled = false
+  // A seat the upper pair should find, in world coordinates, and how firmly.
+  const focus = { point: new T.Vector3(), weight: 0 }
 
   function update(studio: boolean, reduced: boolean, stretch: number) {
     const { cue, calm } = lights
@@ -188,10 +190,16 @@ export function houseBeams(lights: ShowLights) {
         const y = height + (row ? 3.25 : 1.4) * Math.sin(phase * 1.3 + row + side * 0.4)
         aimAt[i].set(x, y, 15 + 2 * Math.sin(phase * 0.6))
       }
+      const found = row === 1 ? focus.weight : 0
+      if (found > 0) aimAt[i].lerp(focus.point, found)
       aimAt[i].sub(lamp).normalize()
       power[i] =
-        cue.w * (studio ? 0.57 : 1) * (1 - 0.26 * calm) * (0.74 + 0.22 * Math.cos(phase * 2) + 0.32 * cue.z)
+        cue.w *
+        (studio ? 0.57 : 1) *
+        (1 - 0.26 * calm) *
+        (0.74 + 0.22 * Math.cos(phase * 2) + 0.32 * cue.z) *
+        (1 + 0.5 * found)
     }
   }
-  return { mesh, uniforms, update }
+  return { mesh, uniforms, update, focus }
 }

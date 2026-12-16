@@ -47,20 +47,15 @@ export function stageApron(cue: T.Vector4, house: ReturnType<typeof houseBeams>[
         for(int i=0;i<lampCount;i++) {
           // Reduced motion can start before any cone has been aimed.
           if(power[i]<=0.) continue;
-          // The glossy streak runs from the lamp towards the viewer. Its
-          // wider pool follows the projection of the moving beam instead.
+          // The matte deck picks up a broad pool where the beam falls.
           vec3 eye=normalize(cameraPosition-source[i]);
-          vec2 across=normalize(vec2(eye.z,-eye.x));
           vec2 delta=p.xz-source[i].xz;
           float depth=max(0.,delta.y);
-          float spread=.28+.09*depth;
-          float streak=dot(delta,across)/spread;
           float sweep=(delta.x-depth*aimAt[i].x/aimAt[i].z)/(.62+.24*depth);
           float focus=alignment(aimAt[i],eye);
-          float gloss=(.12+.55*focus)/(1.+streak*streak);
           float pool=(.08+.14*focus)/(1.+sweep*sweep);
           float falloff=smoothstep(-1.4,.13,delta.y)/(1.+.074*source[i].y);
-          light+=lampTint(i)*power[i]*(gloss+pool)*falloff;
+          light+=lampTint(i)*power[i]*pool*falloff;
         }
         return light;
       }
@@ -99,18 +94,15 @@ export function stageApron(cue: T.Vector4, house: ReturnType<typeof houseBeams>[
         float spread=.5+.5*cos(x*.5+time*.81);
         vec3 tint=mix(vec3(.32,.2,1.),vec3(.08,.66,1.),spread);
         vec3 base=mix(vec3(.026,.03,.11),vec3(.18,.19,.45),studio);
-        // Widen the floor joints and reflections while reducing their contrast.
+        // Soften floor joints at the base of the portrait stage.
         float seam=1.-smoothstep(.01,.026+.16*blur,abs(fract(x*1.25+.5)-.5));
         float band=abs(y-.317);
         float trim=abs(y-.78);
         float edge=exp(-band*24.)+.65*exp(-trim*36.);
         vec3 color=base*(.8+.22*spread);
         if(y<.29 || (y>.60 && y<.73)) {
-          float path=x*(1.-.39*y);
-          float ray=abs(fract(path*.63+.5)-.5);
-          float mirror=exp(-ray*(6.-3.5*blur))*(.23+.36*glow)/(1.+blur);
           vec3 floorColor=mix(vec3(.036,.05,.14),vec3(.70,.73,.92),studio);
-          color=floorColor+tint*(mirror*.57+.10*glow)+reflected*(1.-.4*studio);
+          color=floorColor+tint*(.04+.10*glow)+reflected*(1.-.4*studio);
           color*=1.-.27*seam/(1.+5.*blur);
           if(y>.60)color*=.62;
         }

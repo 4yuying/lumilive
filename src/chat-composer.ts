@@ -1,4 +1,4 @@
-import { createElement, MessageCircleMore, SendHorizontal, X } from 'lucide'
+import { createElement, MessageCircleMore, SendHorizontal, Smile, ArrowUpRight, X } from 'lucide'
 import { locale, t } from './i18n'
 import type { AudienceChat } from './audience-chat'
 import {
@@ -7,6 +7,7 @@ import {
   ChatError,
   closed,
   ended,
+  entryAuthorization,
   expired,
   liveTarget,
   loadIdentity,
@@ -38,8 +39,11 @@ export function createComposer(videoId: string, audience: AudienceChat, panel: H
       <p id="chat-feed-note" role="status"></p>
       <div id="chat-draft" hidden>
         <a id="chat-target" dir="auto" target="_blank" rel="noopener"></a>
-        <input id="chat-text" type="text" dir="auto" autocomplete="off" enterkeyhint="send"
-          aria-describedby="chat-target chat-length">
+        <div class="chat-entry">
+          <input id="chat-text" type="text" dir="auto" autocomplete="off" enterkeyhint="send"
+            aria-describedby="chat-target chat-length">
+          <a id="chat-member-emoji" target="_blank" rel="noopener"></a>
+        </div>
         <div class="chat-row">
           <small id="chat-length"></small>
           <button id="chat-send" class="chat-action"><span></span></button>
@@ -54,6 +58,8 @@ export function createComposer(videoId: string, audience: AudienceChat, panel: H
   const disconnect = find<HTMLButtonElement>('#chat-revoke')
   const refresh = find<HTMLButtonElement>('#chat-refresh')
   const targetLink = find<HTMLAnchorElement>('#chat-target')
+  const emoji = find<HTMLAnchorElement>('#chat-member-emoji')
+  emoji.append(createElement(Smile), createElement(ArrowUpRight))
   const input = find<HTMLInputElement>('#chat-text')
   const send = find<HTMLButtonElement>('#chat-send')
   const status = find('#chat-status')
@@ -70,6 +76,7 @@ export function createComposer(videoId: string, audience: AudienceChat, panel: H
   const footer = document.querySelector('footer')!
   send.prepend(createElement(SendHorizontal))
   targetLink.href = 'https://www.youtube.com/watch?v=' + videoId
+  emoji.href = targetLink.href
 
   const controller = new AbortController()
   const { signal } = controller
@@ -127,6 +134,8 @@ export function createComposer(videoId: string, audience: AudienceChat, panel: H
     refresh.hidden = !!target || !!busy
     login.disabled = disconnect.disabled = !!busy
     find('#chat-draft').hidden = !target
+    emoji.title = t('前往 YouTube 使用會員表情')
+    emoji.setAttribute('aria-label', emoji.title)
     targetLink.title = target ? target.channel + ' · ' + target.title : ''
     targetLink.textContent = target
       ? inline
@@ -232,7 +241,22 @@ export function createComposer(videoId: string, audience: AudienceChat, panel: H
     startFeed()
   }
   function prepare() {
-    if (sdk || busy) return
+    if (busy) return
+    const entry = entryAuthorization.session
+    if (entry) {
+      delete entryAuthorization.session
+      if (entry.expires > Date.now()) {
+        grant = entry
+        window.clearTimeout(timer)
+        timer = window.setTimeout(expire, entry.expires - Date.now())
+        name = ''
+        target = undefined
+        stopFeed()
+        void run('確認直播中…', check)
+        return
+      }
+    }
+    if (sdk) return
     void run('載入 Google 登入…', async () => {
       sdk = await loadIdentity()
     })

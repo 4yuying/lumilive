@@ -42,10 +42,13 @@
       <footer>
         <div id="transport">
           <div class="track">
-            <button id="songs" data-panel="songs" aria-label="開啟歌單">
-              <strong id="title"></strong><i data-ico="up"></i>
-            </button>
-            <a id="artist" target="_blank" rel="noopener">音ノ乃のの <i data-ico="out"></i></a>
+            <strong id="title"></strong>
+            <div class="byline">
+              <a id="artist" target="_blank" rel="noopener">音ノ乃のの <i data-ico="out"></i></a>
+              <button id="songs" data-panel="songs" title="開啟歌單">
+                <i data-ico="list"></i><span>歌單</span>
+              </button>
+            </div>
           </div>
           <div class="play-buttons">
             <button id="rewind" aria-label="倒退 10 秒" aria-keyshortcuts="j" aria-controls="screen" disabled></button>
@@ -77,7 +80,7 @@
         <nav id="cheers" aria-label="應援動作"></nav>
         <div class="views">
           <button class="pill" id="follow" data-panel="beat">
-            <i data-ico="audio"></i><span>跟拍</span>
+            <i data-ico="audio"></i><span>節拍</span>
           </button>
           <button class="pill" id="view" data-panel="views">
             <i data-ico="camera"></i><span>第一人稱</span><i data-ico="up"></i>

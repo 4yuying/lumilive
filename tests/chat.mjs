@@ -246,6 +246,10 @@ try {
   await a.click('#chat-close')
   await a.click('#chat-reply')
   assert.ok(await a.isVisible('footer #chat-text'))
+  const emoji = a.locator('#chat-member-emoji')
+  assert.ok(await emoji.isVisible())
+  assert.equal(await emoji.getAttribute('href'), await a.getAttribute('#chat-target', 'href'))
+  assert.equal(await emoji.getAttribute('target'), '_blank')
   await a.click('#chat-back')
   await a.click('#chat-toggle')
   assert.equal(await text.inputValue(), '加油 🌟')
@@ -359,6 +363,7 @@ try {
   ]) {
     await b.setViewportSize({ width, height })
     await checkLayout(b)
+    assert.ok(await b.isVisible('#chat-member-emoji'))
     assert.equal(await b.inputValue('#chat-text'), '手機測試')
     assert.ok(await player.evaluate((el) => el.isConnected))
   }

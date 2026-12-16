@@ -51,7 +51,7 @@ export const cheerButtons = () =>
       const hold = key === 'wave' || key === 'clap' ? ' · ' + t('長按可連續應援') : ''
       return `<button data-kind="${key}" aria-label="${t(name)}" aria-keyshortcuts="${i + 1}"
         title="${t(name)} (${i + 1})${hold}" style="--tone:${tone}">
-          <span class="bubble">${svg(key)}</span><span>${t(name)}</span>
+          <span class="bubble">${svg(key)}</span><span>${t(name)}</span><kbd aria-hidden="true">${i + 1}</kbd>
         </button>`
     })
     .join('')
@@ -99,7 +99,7 @@ function highlight(button: HTMLElement, kind: Cheer, reduce: boolean) {
 export function react(venue: Venue | null, person: Member, kind: Cheer, self: boolean, reduce: boolean) {
   if (!reduce) {
     venue?.crowd.cheer(person.seat, kind)
-    venue?.lightUp(kind)
+    venue?.lightUp(kind, self)
   }
   if (self) {
     const button = document.querySelector<HTMLElement>('[data-kind=' + kind + ']')!

@@ -43,7 +43,7 @@ export class StageDiffusion {
         // need more diffusion than the upper rig and the speaker cabinets.
         if (x < 0. && p.y > 0.) discard;
         float shoulder = 1. - smoothstep(0., .35, abs(p.y / h - .16));
-        vec2 reach = vec2(portrait ? .049 + .095 * shoulder : .082, .094) * h;
+        vec2 reach = vec2(portrait ? .049 + .095 * shoulder : .082, portrait ? .075 : .048) * h;
         float distanceToEdge = length(max(vec2(x, -p.y), 0.) / reach);
         float strength = 1. - smoothstep(0., 1., distanceToEdge);
         if (p.y > 0.) strength *= portrait ? 1. - smoothstep(.93, 1.04, p.y / h) : 0.;
@@ -52,13 +52,17 @@ export class StageDiffusion {
         // A fixed spiral of bilinear taps avoids a moving noise pattern.
         vec2 uv = (gl_FragCoord.xy - crop.xy) / crop.zw;
         vec2 radius = min(35., h * .054) * (.45 + .55 * strength) / crop.zw;
+        // Keep the horizontal LED strips distinct below the screen.
+        radius.y *= mix(.32, 1., smoothstep(0., .06 * h, p.y));
         // Keep individual lights legible where the audience crosses the seam.
         if (terraces) radius *= mix(.92, .31, smoothstep(.41, .56, abs(p.x) / bounds.z));
         vec2 direction = vec2(1., 0.);
         vec3 light = vec3(0.);
         for (int i = 0; i < 32; ++i) {
           float r = (float(i) + .5) / 32.;
-          light += texture2D(venue, uv + direction * radius * r).rgb;
+          vec2 tap = uv + direction * radius * r;
+          if (p.y < 0. && x < 0.) tap.y = min(tap.y, (bounds.y - crop.y - .5) / crop.w);
+          light += texture2D(venue, tap).rgb;
           direction = mat2(-.737369, .675490, -.675490, -.737369) * direction;
         }
         gl_FragColor = vec4(light / 32., strength);

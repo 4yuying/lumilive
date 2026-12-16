@@ -14,6 +14,12 @@ export function quietControls(player: StagePlayer, venue: Venue) {
   function rest() {
     timer = 0
     if (!active || !venue.quiet || header.hidden || venue.reduced) return
+    // A first-visit tip keeps the controls it explains in view, then lets
+    // them rest once it steps aside.
+    if (document.querySelector('#guide:not([hidden])')) {
+      timer = window.setTimeout(rest, 1200)
+      return
+    }
     // Keep typing, keyboard navigation and the microphone indicator visible.
     if (
       document.querySelector(

@@ -157,14 +157,72 @@ body:has(#venue header[hidden]) #live-chat {
   min-height: 31px;
   font-size: 12px;
 }
+.chat-entry {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 44px;
+  align-items: center;
+  border-radius: 15px;
+  background: linear-gradient(110deg, #090921df, #19183be6);
+  box-shadow: inset 0 0 0 1px #c8c3ff54;
+}
+.chat-entry:focus-within {
+  box-shadow: inset 0 0 0 1px #b6afff, 0 0 12px #978aff30;
+}
+#chat-member-emoji {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 14px;
+  color: #e2dcff;
+  background: radial-gradient(circle, #ad92ff38, transparent 70%);
+}
+#chat-member-emoji svg:first-child {
+  width: 22px;
+  height: 22px;
+  stroke-width: 1.8;
+  filter: drop-shadow(0 0 4px #aa91ff80);
+}
+#chat-member-emoji svg:last-child {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 14px;
+  height: 14px;
+  padding: 1px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #b0eeff, #c5abff);
+  color: #201b46;
+  stroke-width: 2.6;
+}
+#chat-member-emoji:is(:hover, :focus-visible) {
+  color: white;
+  background-color: #b6aaff20;
+}
+#chat-member-emoji:focus-visible {
+  outline: 2px solid #a9dfff;
+  outline-offset: -2px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  #chat-member-emoji svg {
+    transition: transform 160ms ease-out;
+  }
+  #chat-member-emoji:hover svg:last-child {
+    transform: translate(1px, -1px);
+  }
+  #chat-member-emoji:active svg:first-child {
+    transform: scale(.88);
+  }
+}
 #chat-text {
   width: 100%;
+  min-width: 0;
   min-height: 45px;
-  border: 1px solid #c8c3ff54;
-  outline-offset: 2px;
-  background: #090921ad;
-  border-radius: 13px;
-  padding: 8px 12px;
+  border: 0;
+  outline: none;
+  background: transparent;
+  padding: 8px 2px 8px 13px;
   color: white;
   font-size: 16px;
 }
@@ -172,7 +230,7 @@ body:has(#venue header[hidden]) #live-chat {
   color: #aaa6c7;
 }
 #chat-text:focus {
-  outline: 2px solid #a9dfff;
+  outline: none;
 }
 #chat-length {
   color: #c0bcd9;

@@ -200,7 +200,10 @@ export class StagePlayer {
   onEnded?: () => void
   onUnavailable?: () => void
   state: 'loading' | 'paused' | 'playing' | 'buffering' | 'blocked' | 'ended' | 'error' = 'loading'
-  minimal = true
+  private minimalPreference?: boolean
+  get minimal() {
+    return this.minimalPreference ?? !this.song.chat
+  }
   private player?: YT.Player
   private ready = false
   private generation = 0
@@ -370,8 +373,9 @@ export class StagePlayer {
   // YouTube reads controls when it creates the iframe. Only an explicit
   // mode change should replace a working player, never a resize or a pause.
   setMinimal(enabled: boolean) {
-    if (this.minimal === enabled) return
-    this.minimal = enabled
+    const previous = this.minimal
+    this.minimalPreference = enabled
+    if (previous === enabled) return
     let start = this.start
     if (this.ready && this.player) {
       const current = this.state === 'ended' ? 0 : this.player.getCurrentTime()
@@ -416,6 +420,7 @@ export class StagePlayer {
   }
 
   change(song: Song) {
+    const previousMinimal = this.minimal
     const rolling = this.state === 'ended' && this.player?.getPlayerState() === YT.PlayerState.PLAYING
     const reuse =
       this.song.id === song.id &&
@@ -430,6 +435,11 @@ export class StagePlayer {
     this.namedChapter = this.chapter
     this.litTime = this.chapter ? song.start - this.chapter.start : null
     this.updateLink(song.start)
+    if (previousMinimal !== this.minimal) {
+      this.resume = true
+      this.rebuild(song.start)
+      return
+    }
     if (this.ready && this.player) {
       this.player.getIframe().title = playerTitle(song)
       if (reuse) {

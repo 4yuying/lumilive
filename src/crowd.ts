@@ -214,14 +214,14 @@ const pose = /* glsl */ `
     #endif
     float age = seconds - action.x;
     float cheer = (1.-smoothstep(.25, 1.75, age)) * step(0., age);
-    // A section of the house joins a tap, including the member who clapped.
-    // Keep the other lights up until the full end-of-song ovation.
-    float clapper = max(step(.54,r),step(.01,cheer)*(1.-step(.5,abs(action.y-2.))));
-    float palms = max(applause,clapper*smoothstep(0.,1.,handClap.x));
+    // The whole house claps along with a tap. A section of it, including the
+    // member who clapped, strikes sparks between the palms.
+    float sparkler = max(step(.54,r),step(.01,cheer)*(1.-step(.5,abs(action.y-2.))));
+    float palms = max(applause,smoothstep(0.,1.,handClap.x));
     #ifdef AUDIENCE_LIGHT
       // Each seat keeps the same role throughout a burst. Skip unused
       // billboards before calculating the shoulder and wrist transforms.
-      bool contact = clapper>.5 && clapAge<.59 && s>.35;
+      bool contact = sparkler>.5 && clapAge<.59 && s>.35;
       bool heart = reactions.y>0. && s>.84;
       bool starlit = starAge<2.3 && s<=.84 && r>.52 && palms<.5;
       if (!contact && !heart && !starlit) {
@@ -519,6 +519,8 @@ const shade = /* glsl */ `
   uniform mat3 grade;
   uniform float calm;
   uniform vec2 handClap;
+  uniform float houseLights;
+  uniform vec3 glare;
   varying float palmLight;
   varying vec3 lightTint;
   varying float surface;
@@ -565,6 +567,10 @@ const shade = /* glsl */ `
       color += wash*(.04*beam + .28*key + .13*rim)*spec;
       color += lightTint*(.072*rim + .068*beam);
       color += mix(wash,lightTint,.45)*(.22*key + .25*rim + .13*beam)*reflected*spec;
+      // Warm house lights from above between songs, and the blinders and
+      // jets on the stage edging every head and shoulder towards it.
+      color += vec3(.3,.25,.2)*houseLights*(.18 + .6*beam + .3*rim)*spec;
+      color += glare*(.34*rim + .1*key + .06*beam)*spec;
     }
     gl_FragColor = sRGBTransferEOTF(vec4(color,1.));
     #include <colorspace_fragment>
@@ -663,6 +669,8 @@ export function createCrowd(house: ReturnType<typeof houseBeams>) {
     starAge: { value: 5 },
     sideSeating: { value: 0 },
     screenHalfWidth: { value: 8 },
+    houseLights: { value: 0 },
+    glare: { value: new THREE.Vector3() },
   }
   let state = 574829
   const rand = () => (state = (Math.imul(1664525, state) + 1013904223) >>> 0) / 4294967296
@@ -852,6 +860,8 @@ export function createCrowd(house: ReturnType<typeof houseBeams>) {
       uniforms.applause.value = reduced ? 0 : lights.applause
       uniforms.handClap.value.copy(lights.handClap)
       uniforms.clapAge.value = Math.min(1, lights.clapAge)
+      uniforms.houseLights.value = lights.house
+      uniforms.glare.value.copy(lights.glare)
       flashes.visible = !reduced && (lights.reactions.y > 0 || lights.clapAge < 0.59 || lights.burstAge < 2.3)
       secondArm.visible = uniforms.applause.value > 0 || uniforms.handClap.value.x > 0
       firstArm.geometry.setDrawRange(0, secondArm.visible ? Infinity : arm.drawRange.count)

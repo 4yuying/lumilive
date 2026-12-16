@@ -100,6 +100,8 @@ export class PlayerLayout {
     style.setProperty('--menu-bottom', h - bottom + 'px')
     style.setProperty('--menu-width', width + 'px')
     style.setProperty('--menu-height', height + 'px')
+    this.panel.classList.toggle('fit', !stacked)
+    this.panel.classList.toggle('low', height < 380)
   }
 
   fit(song: Song, zoom: number) {

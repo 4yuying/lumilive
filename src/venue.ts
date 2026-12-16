@@ -7,6 +7,12 @@ import * as T from 'three'
 import { createStage } from './lighting'
 import { StageDiffusion } from './stage-diffusion'
 import { createCrowd } from './crowd'
+import { createHaze, hazeNoise } from './haze'
+import { createPyro } from './pyro'
+import { createLasers } from './lasers'
+import { createFrontBeams } from './front-beams'
+import { createSmoke } from './smoke'
+import type { EffectMode } from './show-profile'
 import type { StagePlayer } from './player'
 import type { Cheer, Room } from './room'
 
@@ -28,6 +34,25 @@ export class Venue {
   private stage = createStage(this.lights)
   private diffusion = new StageDiffusion()
   crowd = createCrowd(this.stage.house)
+  // Atmosphere and effects live in the canvas behind the player, never over it.
+  private noise = hazeNoise()
+  private haze = createHaze(this.lights, this.stage.house.uniforms, this.noise)
+  private pyro = createPyro(this.lights)
+  private lasers = createLasers(this.lights, this.noise)
+  // The wall the player covers, in metres: half its width and its height.
+  private wall = { value: new T.Vector2(8, 9) }
+  private clouds = createSmoke(this.lights, this.wall, this.noise)
+  // Light that comes toward the seats is drawn over the crowd, in a pass of
+  // its own, and still stops at the player.
+  private front = new T.Scene()
+  private beams = createFrontBeams(this.lights, this.wall, this.noise)
+  private cheerBar = document.getElementById('cheers')
+  private heat = -1
+  private climaxes = 0
+  onClimax?: () => void
+  // The settings describe which effects play now and why.
+  onProfile?: () => void
+  private profileKey = ''
   private spill = document.getElementById('spill')!
   private color = ''
   private input = new T.Vector2()
@@ -73,6 +98,16 @@ export class Venue {
   quiet = true
   blend = true
   mood: Mood = 'auto'
+  effects: EffectMode = 'auto'
+  // Moving lights swung toward the seats, and CO2 with low fog. Both on by default.
+  sweeps = true
+  smoke = true
+  get profile() {
+    return this.lights.profile
+  }
+  get measuredTempo() {
+    return this.lights.measuredTempo
+  }
   private syncedLight?: Wash
   private savedLighting = new TrackLights()
   set screenLight(light: Wash | undefined) {
@@ -98,7 +133,8 @@ export class Venue {
     this.renderer.setClearColor(0x03051a)
     this.rhythm = new Rhythm(player.track)
     this.camera.position.set(0, 2.25, 26)
-    this.scene.add(this.stage.root, this.crowd.root)
+    this.scene.add(this.stage.root, this.haze.mesh, this.pyro.root, this.lasers.mesh, this.clouds.root)
+    this.front.add(this.beams.mesh)
     this.layout.onResize = this.resize
     this.resize()
     canvas.addEventListener('pointerdown', this.down)
@@ -191,6 +227,7 @@ export class Venue {
     this.screenHalfWidth = width / (2 * scale)
     const stretch = height / (9 * scale)
     this.stage.root.scale.y = stretch
+    this.wall.value.set(this.screenHalfWidth, 9 * stretch)
     this.crowd.sideSeating = !!sideControls
     // The tall player leaves only a narrow band above the two rows of
     // controls. Keep the cheering hands in it even from the wide camera.
@@ -234,8 +271,8 @@ export class Venue {
       y: T.MathUtils.clamp(0.5 - p.y * 0.5, 0.67, 0.83),
     }
   }
-  lightUp(kind: Cheer) {
-    this.lights.react(kind)
+  lightUp(kind: Cheer, self = false) {
+    this.lights.react(kind, self)
   }
   applaud() {
     this.lights.applaud()
@@ -275,6 +312,13 @@ export class Venue {
     // In this wide shot the lower terrace continues past the camera crop.
     const terraces = studio && theme === 'rose' && !this.player.song.portrait
     this.canvas.classList.toggle('terraces', terraces)
+    // A wave from the viewer's own seat pulls a pair of house lamps onto it.
+    const { focus } = this.stage.house
+    focus.weight = this.lights.spot
+    if (focus.weight > 0) {
+      focus.point.copy(this.anchor).add(this.crowd.root.position)
+      focus.point.y += 0.35
+    }
     this.stage.update(studio, this.reduced, mobilePortrait, theme, terraces)
     if (studio && (!theme || theme === 'rose'))
       this.stage.fitSpeakers(
@@ -284,6 +328,14 @@ export class Venue {
         !!this.player.song.portrait,
       )
     this.crowd.update(this.room.seconds, this.lights, this.reduced, this.camera, this.screenHalfWidth)
+    const stretch = this.stage.root.scale.y
+    this.haze.update(this.lights.profile.haze * (this.reduced ? 0.7 : 1))
+    this.pyro.update(studio, this.reduced, stretch, this.crowd.root.position.y - 1.13)
+    this.clouds.update(!studio, stretch, this.smoke && !this.reduced)
+    this.beams.update(this.camera.position, this.screenHalfWidth, stretch, this.sweeps && !this.reduced)
+    // Size of one drawing-buffer pixel at one metre, for the thinnest beams.
+    const pixel = (2 * Math.tan(T.MathUtils.degToRad(this.camera.fov) / 2)) / this.renderer.domElement.height
+    this.lasers.update(this.reduced, stretch, pixel)
     this.renderer.render(this.scene, this.camera)
     this.diffusion.draw(
       this.renderer,
@@ -294,6 +346,17 @@ export class Venue {
       !!this.player.song.portrait,
       terraces,
     )
+    // Keep the stage depth for occlusion, but never sample arms or penlights
+    // in the soft transition at the edge of the player.
+    this.renderer.autoClear = false
+    try {
+      this.renderer.render(this.crowd.root, this.camera)
+      if (this.beams.mesh.visible) this.renderer.render(this.front, this.camera)
+    } finally {
+      this.renderer.autoClear = true
+    }
+    this.showHeat()
+    this.showProfile()
     this.penlight.update(
       ms,
       this.lights,
@@ -305,21 +368,48 @@ export class Venue {
     )
   }
 
+  private showProfile() {
+    const key = this.lights.profile.name + (this.lights.measuredTempo === null ? '' : ' measured')
+    if (key !== this.profileKey) {
+      this.profileKey = key
+      this.onProfile?.()
+    }
+  }
+
+  // The cheer bar fills with the heat of the room. The finale is announced.
+  private showHeat() {
+    const heat = Math.round(this.lights.heat * 50) / 50
+    if (heat !== this.heat) {
+      this.heat = heat
+      this.cheerBar?.style.setProperty('--heat', String(heat))
+    }
+    if (this.lights.climaxes !== this.climaxes) {
+      this.climaxes = this.lights.climaxes
+      this.onClimax?.()
+    }
+  }
+
   destroy() {
     this.renderer.setAnimationLoop(null)
+    this.cheerBar?.style.removeProperty('--heat')
     this.layout.onResize = undefined
     this.canvas.removeEventListener('pointerdown', this.down)
     this.canvas.removeEventListener('pointermove', this.move)
     this.canvas.removeEventListener('lostpointercapture', this.up)
     this.canvas.removeEventListener('pointerleave', this.leave)
-    this.scene.traverse((node) => {
+    const disposeMesh = (node: T.Object3D) => {
       if (node instanceof T.Mesh || node instanceof T.Points) {
         node.geometry.dispose()
         node.material.map?.dispose()
         node.material.dispose()
         if (node instanceof T.InstancedMesh) node.dispose()
       }
-    })
+    }
+    this.scene.traverse(disposeMesh)
+    this.crowd.root.traverse(disposeMesh)
+    this.front.traverse(disposeMesh)
+    this.noise.dispose()
+    this.pyro.dispose()
     this.rhythm.dispose()
     this.penlight.dispose()
     this.diffusion.dispose()

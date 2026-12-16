@@ -3,7 +3,10 @@ import test from 'node:test'
 import { ShowLights, detectedWash, rigColor } from '../src/cues.ts'
 import { chapterAt, chaptersFor, weekendId, weekendTenId } from '../src/setlist.ts'
 import { houseBeams } from '../src/house-beams.ts'
+import { createFrontBeams } from '../src/front-beams.ts'
+import { Vector2, Vector3 } from 'three'
 import { blueEnd, houseColor, stickColors, violetEnd } from '../src/penlight-colors.ts'
+import { detectProfile, heardTempo, resolveProfile } from '../src/show-profile.ts'
 
 const settings = { quiet: true, reduced: false, blend: true, level: 1, parallax: true }
 
@@ -289,4 +292,422 @@ test('smoothing keeps simultaneous light colours distinct and manual cues immedi
   assert.equal(lights.stickColor, '#33ee21')
   lights.update(player, 2, 1 / 60, true, { ...settings, screenLight: input, mood: 'ice' })
   assert.ok(lights.zones.every((x) => x.w === 0))
+})
+
+test('each video and chapter picks the effects that suit it, and the viewer can override them', () => {
+  const ten = chaptersFor(weekendTenId)
+  assert.deepEqual(
+    ten.map((chapter) => detectProfile({ show: 'red' }, chapter)),
+    ['arena', 'ballad', 'arena', 'arena', 'anthem'],
+  )
+  const mc = chaptersFor(weekendId).find(({ title }) => title === 'MC')
+  assert.equal(detectProfile({ show: 'blue' }, mc), 'talk')
+  assert.equal(detectProfile({ show: 'studio' }, { title: 'オープニングトーク', bpm: 120 }), 'talk')
+  assert.equal(detectProfile({ show: 'studio' }, { title: '雑談', bpm: 120 }), 'talk')
+  assert.equal(detectProfile({ show: 'blue' }, { title: '星空 (Acoustic ver.)', bpm: 128 }), 'ballad')
+  assert.equal(detectProfile({ show: 'studio' }, { title: 'フォニイ（アカペラ）', bpm: 120 }), 'ballad')
+  assert.equal(detectProfile({ show: 'studio' }, { title: '待機', bpm: 84 }), 'talk')
+  assert.equal(detectProfile({ show: 'studio' }, { title: '元気に挨拶', bpm: 120 }), 'talk')
+  for (const title of ['MC', 'MC2', '1. MC', '【MC】', 'Opening Talk', 'free talk', 'Ending'])
+    assert.equal(detectProfile({ show: 'studio' }, { title, bpm: 120 }), 'talk', title)
+  for (const title of ['Talk Me Down', 'Opening Night', 'Ending Theory', 'MCMXC'])
+    assert.equal(detectProfile({ show: 'studio' }, { title, bpm: 120 }), 'stream', title)
+  assert.equal(detectProfile({ show: 'studio', bpm: 171 }), 'arena')
+  assert.equal(detectProfile({ show: 'studio', bpm: 120 }), 'stream')
+  const talk = resolveProfile({ show: 'blue' }, mc)
+  assert.deepEqual([talk.pyro, talk.lasers], [0, 0])
+  assert.ok(talk.confetti > 0 && talk.reveal < 0.5)
+  // Hours of unlabelled karaoke keep the jets for the finale.
+  assert.ok(resolveProfile({ show: 'studio', bpm: 120, duration: 3 * 3600 }).pyro <= 0.25)
+  // Haze stays thinner over the pastel studio sets.
+  assert.ok(resolveProfile({ show: 'studio', theme: 'lilac' }).haze < resolveProfile({ show: 'red' }).haze)
+  const off = resolveProfile({ show: 'red', bpm: 165 }, undefined, 'off')
+  assert.deepEqual([off.pyro, off.lasers, off.confetti, off.blinders, off.reveal], [0, 0, 0, 0, 0])
+  assert.ok(off.haze > 0)
+  assert.equal(resolveProfile({ show: 'red', bpm: 165 }, undefined, 'soft').pyro, 0)
+  assert.equal(resolveProfile({ show: 'blue' }, mc, 'full').pyro, 1)
+})
+
+test('a tempo the viewer measured replaces the preset, allowing for half or double time', () => {
+  assert.equal(heardTempo(120, null), 120)
+  assert.equal(heardTempo(120, 172), 172)
+  assert.equal(heardTempo(135, 140), 140)
+  // Tapping every other beat of a known song still finds its tempo.
+  assert.equal(heardTempo(165, 82), 164)
+  assert.equal(heardTempo(92, 184), 92)
+  assert.equal(detectProfile({ show: 'studio', bpm: 120 }, undefined, 172), 'arena')
+  const hype = chaptersFor(weekendId).find(({ title }) => title === 'HYPE SEEKER')
+  assert.equal(detectProfile({ show: 'red' }, hype, 82), 'anthem')
+  // A slow tap on a song with only the house tempo may be every other beat of
+  // a fast song, so it keeps the preset. A song known to be slow stays a ballad.
+  assert.equal(heardTempo(120, 86), 120)
+  assert.equal(detectProfile({ show: 'studio', bpm: 120 }, undefined, 86), 'stream')
+  assert.equal(detectProfile({ show: 'studio' }, { title: 'ドラマツルギー', bpm: 120 }, 88), 'stream')
+  const ultima = chaptersFor(weekendTenId).find(({ title }) => title === 'アルテマ')
+  assert.equal(detectProfile({ show: 'red' }, ultima, 184), 'ballad')
+  assert.equal(detectProfile({ show: 'red' }, ultima, 88), 'ballad')
+  // Titles still decide talk and ballads.
+  const mc = chaptersFor(weekendId).find(({ title }) => title === 'MC')
+  assert.equal(detectProfile({ show: 'blue' }, mc, 172), 'talk')
+  assert.equal(detectProfile({ show: 'studio' }, { title: 'フォニイ（アカペラ）', bpm: 120 }, 172), 'ballad')
+  // A measured song in a long unlabelled stream gets its jets back.
+  const long = { show: 'studio', bpm: 120, duration: 3 * 3600 }
+  assert.ok(resolveProfile(long, undefined, 'auto', 172).pyro > 0.5)
+})
+
+test('a measured tempo fades the effects over and ignores small revisions', () => {
+  const lights = new ShowLights()
+  const player = { song: { show: 'studio', bpm: 120 }, lightingTime: 12 }
+  const rhythm = { fraction: null, accent: 0, measured: null }
+  const run = (seconds) => {
+    for (let t = 0; t < seconds; t += 1 / 60) lights.update(player, 0, 1 / 60, true, { ...settings, rhythm })
+  }
+  run(1)
+  assert.equal(lights.profile.name, 'stream')
+  assert.equal(lights.measuredTempo, null)
+  const before = lights.profile.lasers
+  rhythm.measured = 172
+  run(1 / 60)
+  assert.equal(lights.profile.name, 'arena')
+  assert.equal(lights.measuredTempo, 172)
+  assert.ok(lights.profile.lasers > before && lights.profile.lasers < 0.5, 'the lasers fade in')
+  run(5)
+  assert.equal(lights.profile.lasers, 0.75)
+  rhythm.measured = 152
+  run(1)
+  assert.equal(lights.profile.name, 'arena')
+  // Revisions within 4 BPM keep the effects, even across a threshold.
+  rhythm.measured = 149
+  run(1)
+  assert.equal(lights.profile.name, 'arena')
+  rhythm.measured = 146
+  run(1)
+  assert.equal(lights.profile.name, 'stream')
+  rhythm.measured = null
+  run(1)
+  assert.equal(lights.measuredTempo, null)
+  // A new song starts on its own effects at once.
+  rhythm.measured = 172
+  player.song = { show: 'red', bpm: 130 }
+  run(1 / 60)
+  assert.equal(lights.profile.name, 'anthem')
+  assert.equal(lights.profile.lasers, 1)
+})
+
+test('the house lights rise in a pause and each new chapter enters through a blackout', () => {
+  const lights = new ShowLights()
+  const player = { song: { show: 'red', bpm: 130 }, chapter: undefined, lightingTime: 0 }
+  let darkest = Infinity
+  const run = (seconds, playing) => {
+    darkest = Infinity
+    for (let t = 0; t < seconds; t += 1 / 60) {
+      lights.update(player, 0, 1 / 60, playing, { ...settings, quiet: false })
+      darkest = Math.min(darkest, lights.cue.w)
+    }
+  }
+  assert.equal(lights.house, 1)
+  run(3, true)
+  assert.ok(darkest > 0.5, 'the first song fades in from the house lights')
+  assert.ok(lights.house < 0.01 && Math.abs(lights.cue.w - 1) < 0.01)
+  // A short buffer is not a pause.
+  run(0.8, false)
+  assert.ok(lights.house < 0.01)
+  run(4, false)
+  assert.ok(lights.house > 0.95 && lights.cue.w < 0.6)
+  // Resuming fades the house out without another blackout.
+  run(3, true)
+  assert.ok(darkest > 0.5 && lights.house < 0.01)
+  player.chapter = { start: 590, title: 'HYPE SEEKER', bpm: 165 }
+  run(3, true)
+  assert.ok(darkest < 0.2, 'the next chapter has its own entrance')
+  assert.equal(lights.profile.name, 'anthem')
+  assert.ok(lights.sparkAge > 0 && lights.sparkAge < 3, 'the jets fire with the entrance')
+})
+
+test('the next video loads in a dimmed room and fades up without dropping to black', () => {
+  const lights = new ShowLights()
+  const player = { song: { show: 'red', bpm: 130 }, chapter: undefined, lightingTime: 0 }
+  let darkest = Infinity
+  let steepest = 0
+  const run = (seconds, playing) => {
+    darkest = Infinity
+    steepest = 0
+    let previous = lights.cue.w
+    for (let t = 0; t < seconds; t += 1 / 60) {
+      lights.update(player, 0, 1 / 60, playing, { ...settings, quiet: false })
+      darkest = Math.min(darkest, lights.cue.w)
+      steepest = Math.max(steepest, previous - lights.cue.w)
+      previous = lights.cue.w
+    }
+  }
+  run(4, true)
+  // The video ends and the next one takes two seconds to start.
+  player.song = { show: 'blue', bpm: 150 }
+  run(2, false)
+  assert.ok(lights.house < 0.01, 'no house lights between two videos')
+  assert.ok(darkest > 0.3 && darkest < 0.5, `dimmed to ${darkest}`)
+  assert.ok(steepest < 0.03, 'the stage dims gradually')
+  run(3, true)
+  assert.ok(steepest < 0.03 && Math.abs(lights.cue.w - 1) < 0.02, 'and fades up without a blackout')
+  // A next video that never starts counts as a pause.
+  player.song = { show: 'red', bpm: 130 }
+  run(8, false)
+  assert.ok(lights.house > 0.9)
+})
+
+test('cheers from the whole room fill the heat, and a full room fires one finale per half minute', () => {
+  const lights = new ShowLights()
+  const player = { song: { show: 'red', bpm: 130 }, lightingTime: 0 }
+  const step = (seconds) => {
+    for (let t = 0; t < seconds; t += 1 / 60) lights.update(player, 0, 1 / 60, true, settings)
+  }
+  step(3)
+  lights.react('wave')
+  lights.react('wave')
+  // A second tap in the same instant counts for less.
+  assert.ok(Math.abs(lights.heat - 0.112) < 1e-9)
+  // One viewer holding the wave renews it about once a second.
+  let seconds = 0
+  while (!lights.climaxes && seconds < 90) {
+    lights.react('wave')
+    step(1)
+    seconds += 1
+  }
+  assert.equal(lights.climaxes, 1)
+  assert.ok(seconds > 25 && seconds < 60, 'one viewer needs sustained cheering: ' + seconds)
+  // A full room gets there much sooner.
+  lights.heat = 0
+  step(46)
+  seconds = 0
+  while (lights.climaxes < 2 && seconds < 20) {
+    lights.react('star')
+    step(0.25)
+    seconds += 0.25
+  }
+  assert.equal(lights.climaxes, 2)
+  assert.ok(seconds < 10, 'a cheering crowd reaches the finale: ' + seconds)
+  assert.ok(lights.confettiAge < 0.6 && lights.sparkAge < 0.6 && lights.lasers > 0.5)
+  for (let i = 0; i < 40; i++) {
+    lights.react('star')
+    step(0.5)
+    assert.ok(lights.heat <= 0.9)
+  }
+  assert.equal(lights.climaxes, 2, 'one finale per cooldown')
+  for (let i = 0; i < 80 && lights.climaxes < 3; i++) {
+    lights.react('star')
+    step(0.5)
+  }
+  assert.equal(lights.climaxes, 3)
+  // Spoken segments get tape but no jets.
+  player.chapter = { start: 0, title: 'MC', bpm: 84, program: 'talk' }
+  step(46)
+  lights.sparkAge = Infinity
+  for (let i = 0; i < 80 && lights.climaxes < 4; i++) {
+    lights.react('star')
+    step(0.5)
+  }
+  assert.equal(lights.climaxes, 4)
+  assert.ok(lights.confettiAge < 1 && lights.sparkAge === Infinity && lights.lasers < 0.01)
+})
+
+test('bright cues answer with single soft flashes, never more than three a second', () => {
+  const lights = new ShowLights()
+  const player = { song: { show: 'blue', bpm: 130 }, lightingTime: 0 }
+  const dark = detectedWash({ r: 0.1, g: 0.1, b: 0.3, strength: 0.2 })
+  const bright = detectedWash({ r: 1, g: 1, b: 1, strength: 1 })
+  const levels = []
+  for (let i = 0; i < 60 * 8; i++) {
+    // A shared tab that strobes every 100 ms.
+    const screenLight = Math.floor(i / 6) % 2 ? bright : dark
+    lights.update(player, 0, 1 / 60, true, { ...settings, screenLight })
+    levels.push(lights.blinder)
+  }
+  const starts = []
+  for (let i = 2; i < levels.length; i++) {
+    if (levels[i] > levels[i - 1] + 1e-6 && levels[i - 1] <= levels[i - 2] + 1e-6) starts.push(i / 60)
+  }
+  assert.ok(starts.length >= 4)
+  for (let i = 0; i + 3 < starts.length; i++) assert.ok(starts[i + 3] - starts[i] >= 1)
+  assert.ok(Math.max(...levels) < 1)
+})
+
+test('reduced motion keeps every effect still and the house lamps find the viewer after their wave', () => {
+  const lights = new ShowLights()
+  const player = { song: { show: 'red', bpm: 165 }, lightingTime: 0 }
+  for (let i = 0; i < 20; i++) lights.react('star')
+  lights.applaud()
+  lights.update(player, 0, 1 / 60, true, { ...settings, reduced: true })
+  assert.equal(lights.climaxes, 0)
+  assert.deepEqual([lights.heat, lights.lasers, lights.house, lights.blinder, lights.spot], [0, 0, 0, 0, 0])
+  assert.deepEqual(lights.glare.toArray(), [0, 0, 0])
+  assert.ok(lights.sparkAge === Infinity && lights.confettiAge === Infinity)
+
+  lights.update(player, 0, 1 / 60, true, settings)
+  const house = houseBeams(lights)
+  house.focus.point.set(1.2, -0.4, 15.6)
+  lights.react('wave')
+  lights.update(player, 0, 0.5, true, settings)
+  assert.equal(lights.spot, 0, 'only a wave from the viewer')
+  lights.react('wave', true)
+  lights.update(player, 0, 0.5, true, settings)
+  house.focus.weight = lights.spot
+  assert.equal(house.focus.weight, 1)
+  house.update(false, false, 1)
+  const { source, aimAt } = house.uniforms
+  for (const i of [2, 3]) {
+    const toward = house.focus.point.clone().sub(source.value[i]).normalize()
+    assert.ok(aimAt.value[i].dot(toward) > 0.9999)
+  }
+  for (let i = 0; i < 6; i++) lights.update(player, 0, 0.5, true, settings)
+  assert.equal(lights.spot, 0)
+  // Holding the button renews the wave without swinging the lamps away.
+  lights.react('wave', true)
+  for (let frame = 0; frame < 60 * 5; frame++) {
+    if (frame % 30 === 0) lights.react('wave', true)
+    lights.update(player, 0, 1 / 60, true, settings)
+    if (frame > 25) assert.ok(lights.spot > 0.99)
+  }
+})
+
+// Where the line of sight to p meets the wall, and how far that is outside
+// the video, in metres. Negative where the video covers p.
+function clearOfPlayer(p, eye, halfWidth, height) {
+  const k = eye.z / (eye.z - p.z)
+  const x = eye.x + (p.x - eye.x) * k
+  const y = eye.y + (p.y - eye.y) * k
+  const dx = Math.abs(x) - halfWidth
+  const dy = Math.abs(y - height / 2) - height / 2
+  return Math.hypot(Math.max(dx, 0), Math.max(dy, 0)) + Math.min(Math.max(dx, dy), 0)
+}
+
+test('beams swung toward the seats never reach the video from any seat or view', () => {
+  const lights = new ShowLights()
+  const wall = { value: new Vector2() }
+  const beams = createFrontBeams(lights, wall, null)
+  const { source, axis, reach } = beams.mesh.material.uniforms
+  // The six views as the venue places them on a desktop, where the first
+  // person eye is below the deck, and on a phone, where every view is raised.
+  // Then a few other seats.
+  const eyes = [
+    [-0.05, -0.15, 15.13],
+    [0, 2.25, 26],
+    [0, 1.4, 10.5],
+    [-5.5, 2.3, 22],
+    [5.5, 2.3, 22],
+    [0, 6.5, 30],
+    [0, 4.58, 26],
+    [0, 3.73, 10.5],
+    [-5.5, 4.63, 22],
+    [5.5, 4.63, 22],
+    [0, 8.83, 30],
+    [-6.2, 1.7, 13],
+    [6.8, 2.1, 19],
+  ].map(([x, y, z]) => new Vector3(x, y, z))
+  let closest = Infinity
+  for (const [halfWidth, stretch] of [
+    [8, 1],
+    [8, 1.25],
+    [2.53, 1],
+  ]) {
+    for (const eye of eyes) {
+      for (let step = 0; step < 60; step++) {
+        lights.cue.set(step * 0.73, step * 0.61, (step % 7) / 6, 1)
+        lights.rush = step % 5 === 0 ? 1 : 0
+        beams.update(eye, halfWidth, stretch, true)
+        assert.ok(beams.mesh.visible)
+        for (let i = 0; i < source.value.length; i++) {
+          const from = source.value[i]
+          const dir = axis.value[i]
+          const across = new Vector3().crossVectors(dir, eye.clone().sub(from).normalize()).normalize()
+          for (let f = 0; f <= 1; f += 0.05) {
+            const t = f * reach.value[i]
+            const radius = 0.12 + 0.062 * t
+            for (const side of [-1, 0, 1]) {
+              const p = from
+                .clone()
+                .addScaledVector(dir, t)
+                .addScaledVector(across, side * radius)
+              closest = Math.min(closest, clearOfPlayer(p, eye, halfWidth, 9 * stretch))
+            }
+          }
+          // The lens bloom, at most 0.52 m across at the lamp, stays off the video too.
+          const bloom = (0.52 * eye.z) / (eye.z - from.z)
+          closest = Math.min(closest, clearOfPlayer(from, eye, halfWidth, 9 * stretch) - bloom)
+          // The eye stays outside every cone.
+          const toEye = eye.clone().sub(from)
+          const along = toEye.dot(dir)
+          const miss = toEye.clone().addScaledVector(dir, -along).length()
+          assert.ok(miss > 0.12 + 0.062 * along, 'beam ' + i + ' would shine straight into the eye')
+        }
+      }
+    }
+  }
+  assert.ok(closest > 0.3, 'a beam came within ' + closest.toFixed(2) + ' m of the video')
+})
+
+test('CO2 and low fog follow the song, the finale and a drop the microphone hears', () => {
+  assert.deepEqual(
+    ['anthem', 'ballad', 'talk'].map((name) => {
+      const song = { show: 'red', bpm: name === 'anthem' ? 170 : name === 'ballad' ? 80 : 130 }
+      const { co2, fog, sweeps } = resolveProfile(
+        song,
+        name === 'talk' ? { title: 'MC', bpm: 130 } : undefined,
+      )
+      return [co2, fog, sweeps > 0.3]
+    }),
+    [
+      [1, 0.2, true],
+      [0, 1, true],
+      [0, 0, false],
+    ],
+  )
+  const off = resolveProfile({ show: 'red', bpm: 170 }, undefined, 'off')
+  assert.deepEqual([off.sweeps, off.co2, off.fog], [0, 0, 0])
+
+  const lights = new ShowLights()
+  const player = { song: { show: 'red', bpm: 140 }, chapter: undefined, lightingTime: 0 }
+  const run = (seconds, accent, tapped = false) => {
+    for (let t = 0; t < seconds; t += 1 / 60) {
+      const pulse = tapped ? Math.exp(-((t * 2.33) % 1) * 12) : accent
+      lights.update(player, 0, 1 / 60, true, {
+        ...settings,
+        quiet: false,
+        rhythm: { fraction: null, accent: pulse, measured: null, listening: !tapped },
+      })
+    }
+  }
+  run(20, 0)
+  assert.ok(lights.co2Age > 15, 'an arena song does not open on CO2')
+  // A tapped tempo pulses on every beat and is never a drop.
+  run(6, 0, true)
+  assert.ok(lights.co2Age > 20)
+  run(4, 0)
+  run(0.1, 1)
+  assert.ok(lights.co2Age < 0.2 && lights.rush > 0, 'a strong beat after a quiet stretch fires CO2')
+  run(1, 0)
+  run(3.5, 0)
+  run(0.1, 1)
+  assert.ok(lights.co2Age > 4, 'not again within ten seconds')
+
+  // Hits every half second keep the beams near the seats without flicker.
+  let steepest = 0
+  for (let n = 0; n < 8; n++) {
+    lights.hit(1)
+    for (let t = 0; t < 0.5; t += 1 / 60) {
+      const before = lights.rush
+      run(1 / 60, 0)
+      steepest = Math.max(steepest, before - lights.rush)
+    }
+  }
+  assert.ok(
+    lights.rush > 0.4 && steepest < 0.02,
+    'the sweep fell by ' + steepest.toFixed(3) + ' in one frame',
+  )
+
+  player.song = { show: 'red', bpm: 80 }
+  run(10, 0)
+  assert.ok(lights.fog > 0.9, 'a ballad lays down the fog')
+  player.chapter = { start: 0, title: 'MC', bpm: 80 }
+  run(10, 0)
+  assert.ok(lights.fog < 0.05, 'and the talk clears it')
 })

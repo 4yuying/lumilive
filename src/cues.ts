@@ -3,8 +3,20 @@ import type { Cheer } from './room'
 import type { Reading } from './light-sensor'
 import { MathUtils, Matrix3, Vector2, Vector3, Vector4 } from 'three'
 import { stickColors } from './penlight-colors.ts'
+import { resolveProfile, type EffectMode, type Profile } from './show-profile.ts'
 
 export type Mood = 'auto' | 'violet' | 'ice' | 'pink' | 'red' | 'gold' | 'white'
+
+// Shared by the light cues and the particle shaders, in wall-clock seconds.
+export const sparkDuration = 2.6
+export const confettiLife = 12
+// The rig comes back on this beat of a reveal, and the stage jets fire with it.
+const revealHit = 0.72
+// Each cheer warms the room. Taps closer together than this count for less,
+// so one viewer holding a button needs 30 to 40 seconds to fill the room.
+const cheerHeat: Record<Cheer, number> = { wave: 0.08, clap: 0.06, heart: 0.07, star: 0.1 }
+const cheerWindow = 1
+const climaxRest = 45
 
 // The stage and virtual audience share a grade in display colour space.
 // Guest penlights and the embedded video retain their own colours.
@@ -29,6 +41,10 @@ const rose = new Matrix3().set(0.43, 0.53, 0.07, 0.37, 0.56, -0.13, 0.76, -0.46,
 const roseSet = { spill: '#a13b79', grade: rose }
 
 export type Wash = { spill: string; grade: Matrix3; zones?: Vector4[] }
+function brightness(spill: string) {
+  const rgb = parseInt(spill.slice(1), 16) || 0
+  return (0.2126 * (rgb >> 16) + 0.7152 * ((rgb >> 8) & 255) + 0.0722 * (rgb & 255)) / 255
+}
 function softLight({ r, g, b, strength }: Reading) {
   const level = 0.48 + 0.58 * strength
   return new Vector4((0.075 + 0.86 * r) * level, (0.075 + 0.86 * g) * level, (0.075 + 0.86 * b) * level, 1)
@@ -290,6 +306,9 @@ export function rigColor(program: Program, time: number | null, mood: Mood = 'au
 
 // One clock for the room, independent of video seeks and network jitter.
 // Mutate the same vectors so the lighting batches can share their uniforms.
+// The effect strengths that fade when a measured tempo changes the profile.
+const fading = ['pyro', 'lasers', 'confetti', 'blinders', 'haze', 'reveal', 'sweeps', 'co2', 'fog'] as const
+
 export class ShowLights {
   spill = ''
   rose = false
@@ -322,12 +341,81 @@ export class ShowLights {
   private applauseAge = Infinity
   applaud() {
     this.applauseAge = 0
+    // Tape over the audience and a warm wash on the fans as the song ends.
+    this.launchConfetti(this.profile.confetti)
+    this.flash(0.6 * this.profile.blinders)
   }
   burstAge = Infinity
   lean = 0
   lift = 0
 
-  react(kind: Cheer) {
+  // The effects that suit the current video and chapter. See show-profile.
+  profile: Profile = resolveProfile({}, undefined)
+  // The profile the effects fade toward after a tempo measured mid-song.
+  private target = this.profile
+  private mode = ''
+  // The measured tempo the current profile was chosen with.
+  private tempoHeard: number | null = null
+  private chapter?: StagePlayer['chapter']
+  // The house lights come up while nothing plays. A new song or chapter
+  // returns through a short blackout, and the stage jets fire on the hit.
+  house = 1
+  private idle = Infinity
+  private pendingReveal = true
+  private revealAge = Infinity
+  // The next video loads in a dimmed room and fades up when it plays. Only
+  // songs played back to back, such as the chapters of one show, are
+  // separated by a blackout. From the house lights or a dimmed load the room
+  // is already changing, and a drop to black would only look abrupt.
+  private loading = false
+  private dim = 0
+  private revealDark = true
+  // Particle and flash clocks in wall-clock seconds. They keep running while
+  // the video is paused. Infinity is idle and a negative age is scheduled.
+  sparkAge = Infinity
+  sparkPower = 0
+  confettiAge = Infinity
+  confettiAmount = 0
+  // CO2 from the lip on a big hit, a drop and the finale, as at a live show.
+  co2Age = Infinity
+  co2Power = 0
+  private lastCo2 = -Infinity
+  // Low fog over the front of the stage, 0 to 1. Ballads lay it down.
+  fog = 0
+  // The moving lights come round to the seats on the same moments, 0 to 1.
+  rush = 0
+  private rushAge = Infinity
+  private rushPower = 0
+  // Seconds since the microphone last heard a strong beat.
+  private hush = 0
+  private flashAge = Infinity
+  private flashPower = 0
+  private hitAge = Infinity
+  private hitPower = 0
+  private lastSpark = -Infinity
+  private lastHit = -Infinity
+  private lastCue?: { spill: string }
+  // Warm light thrown back onto the audience by the blinders and the jets.
+  readonly glare = new Vector3()
+  blinder = 0
+  // Laser output after the profile, the music and the heat of the room.
+  lasers = 0
+  // Every cheer in the room warms the house. A full meter fires the finale.
+  heat = 0
+  climaxes = 0
+  private cooldown = 0
+  private lastCheer = -Infinity
+  private now = 0
+  // A wave from the viewer's own seat pulls a pair of lamps onto it. Another
+  // wave extends the hold, so a held button never swings the lamps away.
+  private spotHold = 0
+  private spotLevel = 0
+  get spot() {
+    const x = this.spotLevel
+    return x * x * (3 - 2 * x)
+  }
+
+  react(kind: Cheer, self = false) {
     this.cheer = 1
     if (kind === 'star' && this.burstAge > 1.6) this.burstAge = 0
     if (kind === 'wave' && this.reactions.x > 1.05) this.reactions.x = 0
@@ -337,6 +425,92 @@ export class ShowLights {
       // Even with several fans tapping together, let the palms open again.
       if (this.clapAge >= 0.4) this.clapAge = 0.11 * this.handClap.x
     }
+    const pace = Math.min(1, (this.now - this.lastCheer) / cheerWindow)
+    this.lastCheer = this.now
+    this.heat = Math.min(1, this.heat + cheerHeat[kind] * (0.4 + 0.6 * pace))
+    if (self && kind === 'wave') this.spotHold = 1.7
+  }
+
+  private launchConfetti(amount: number) {
+    if (amount <= 0) return
+    this.confettiAge = 0
+    this.confettiAmount = amount
+  }
+  private fireSparks(power: number, delay = 0) {
+    if (power <= 0) return
+    this.sparkAge = -delay
+    this.sparkPower = power
+    this.lastSpark = this.now + delay
+  }
+  private fireCo2(power: number, delay = 0) {
+    if (power <= 0) return
+    this.co2Age = -delay
+    this.co2Power = power
+    this.lastCo2 = this.now + delay
+  }
+  private sweep(power: number, delay = 0) {
+    if (power <= 0 || power < this.rush) return
+    this.rushAge = -delay
+    this.rushPower = power
+  }
+  // One soft flash at a time, at most two and a half a second, well within
+  // the three-flash limit of WCAG 2.3.1.
+  private flash(power: number) {
+    if (power <= 0 || this.flashAge < 0.4) return
+    const current = this.flashPower * Math.exp(-this.flashAge * 2.4)
+    this.flashAge = 0
+    this.flashPower = Math.max(power, current)
+  }
+  private hit(strength: number) {
+    this.lastHit = this.now
+    this.hitAge = 0
+    this.hitPower = strength
+    const { blinders, pyro, co2, sweeps } = this.profile
+    this.flash(0.55 * strength * blinders)
+    this.sweep(strength * sweeps)
+    if (strength > 0.55 && pyro >= 0.8 && this.now - this.lastSpark > 12) this.fireSparks(pyro)
+    else if (strength > 0.55 && co2 >= 0.5 && this.now - this.lastCo2 > 14) this.fireCo2(co2)
+  }
+  private climax() {
+    this.climaxes++
+    this.cooldown = climaxRest
+    this.heat = 0.6
+    const { confetti, pyro, blinders, co2, sweeps } = this.profile
+    this.launchConfetti(confetti)
+    if (pyro > 0.2) this.fireSparks(Math.max(0.55, pyro))
+    if (co2 > 0.2) this.fireCo2(Math.max(0.6, co2), 0.4)
+    if (blinders > 0) this.flash(Math.max(0.4, blinders))
+    this.sweep(Math.max(0.6, sweeps))
+    this.reactions.x = 0
+    this.burstAge = 0
+  }
+  private revealLevel() {
+    const t = this.revealAge
+    if (t > 2.4) return 1
+    const dark =
+      Number(this.revealDark) *
+      0.88 *
+      MathUtils.smoothstep(t, 0, 0.3) *
+      (1 - MathUtils.smoothstep(t, 0.45, 1.05))
+    const punch = 0.3 * MathUtils.smoothstep(t, 0.6, 1) * (1 - MathUtils.smoothstep(t, 1, 2.2))
+    return 1 + this.profile.reveal * (punch - dark)
+  }
+
+  /** The measured tempo the effects follow, if the viewer measured one. */
+  get measuredTempo() {
+    return this.tempoHeard
+  }
+
+  private fadeProfile(dt: number) {
+    const k = 1 - Math.exp(-dt * 1.6)
+    let settled = true
+    for (const key of fading) {
+      const gap = this.target[key] - this.profile[key]
+      this.profile[key] += gap * k
+      if (Math.abs(gap) > 0.002) settled = false
+    }
+    this.profile.name = this.target.name
+    if (settled) this.profile = this.target
   }
 
   update(
@@ -352,11 +526,13 @@ export class ShowLights {
       quiet: boolean
       mood?: Mood
       screenLight?: Wash
-      rhythm?: { fraction: number | null; accent: number }
+      rhythm?: { fraction: number | null; accent: number; measured?: number | null; listening?: boolean }
+      effects?: EffectMode
     },
   ) {
     const { reduced, blend, level, parallax, quiet } = settings
     const { song } = player
+    this.now += dt
     // Wait for actual playback before releasing the applause. Pausing
     // during the fade must not turn it back on.
     if (playing || this.applauseAge > 0) this.applauseAge += dt
@@ -392,7 +568,36 @@ export class ShowLights {
       this.reactions.set(3, 0, 0)
       this.response = this.cheer = 0
       this.sync.set(0, 0)
+      this.spotHold = 0
+      // A video picked during playback, or the next one in the playlist.
+      this.loading = this.idle < 4
+      this.hush = 0
     }
+    // Every song, including each song of a recorded show, has an entrance.
+    const entered = changed || player.chapter !== this.chapter
+    if (entered) {
+      this.chapter = player.chapter
+      this.pendingReveal = true
+      this.lastCue = undefined
+    }
+    const mode = settings.effects ?? 'auto'
+    // Follow a measured tempo, but not each small revision of it, so a song
+    // near a threshold doesn't switch its effects back and forth.
+    const measured = settings.rhythm?.measured ?? null
+    const heard =
+      measured === null || this.tempoHeard === null || Math.abs(measured - this.tempoHeard) > 4
+        ? measured
+        : this.tempoHeard
+    if (entered || mode !== this.mode || heard !== this.tempoHeard) {
+      // A new song or setting starts on its own effects. A tempo measured
+      // during a song fades them over instead of switching at once.
+      const fade = !entered && mode === this.mode && !reduced
+      this.mode = mode
+      this.tempoHeard = heard
+      this.target = resolveProfile(song, player.chapter, mode, heard)
+      if (!fade) this.profile = this.target
+    }
+    if (this.profile !== this.target) this.fadeProfile(dt)
     const auto = !settings.mood || settings.mood === 'auto'
     const sensed = auto && blend ? settings.screenLight : undefined
     this.sensing = !!sensed
@@ -406,6 +611,13 @@ export class ShowLights {
             ? waiting[song.show]
             : cueAt(player.chapter?.program ?? song.show, player.lightingTime, settings.mood)))
     this.spill = lighting.spill
+    // A sudden rise of the stage light is a hit: a bright cue on the sheet or
+    // a flash in a shared tab. Answer it on the audience, never on the video.
+    if (playing && !reduced && this.lastCue && lighting !== this.lastCue && this.revealAge > 1.2) {
+      const rise = brightness(lighting.spill) - brightness(this.lastCue.spill)
+      if (rise > 0.12 && this.now - this.lastHit > 0.5) this.hit(Math.min(1, rise * 3))
+    }
+    this.lastCue = lighting
     const target = blend ? lighting.grade : neutral
     const k = changed || reduced ? 1 : 1 - Math.exp(-dt * 6)
     if (changed || reduced) this.grade.copy(target)
@@ -422,6 +634,28 @@ export class ShowLights {
     }
 
     this.live += ((playing ? 1 : 0) - this.live) * (1 - Math.exp(-dt * 3))
+    // A short buffer keeps the show running. A pause brings up the house,
+    // and so does a next video that fails to start.
+    this.idle = playing ? 0 : this.idle + dt
+    if (playing) this.loading = false
+    const cueing = this.loading && this.idle < 4.5
+    const houseUp = this.idle > 1.2 && !cueing ? 1 : 0
+    this.house = reduced
+      ? 0
+      : this.house + (houseUp - this.house) * (1 - Math.exp(-dt * (houseUp ? 1.1 : 1.6)))
+    this.dim = reduced
+      ? 0
+      : this.dim + (Number(cueing) - this.dim) * (1 - Math.exp(-dt * (cueing ? 2.2 : 1.5)))
+    if (reduced) this.pendingReveal = false
+    else if (playing && this.pendingReveal) {
+      this.pendingReveal = false
+      this.revealAge = 0
+      this.revealDark = this.house < 0.3 && this.dim < 0.1
+      if (this.profile.pyro >= 0.5) this.fireSparks(this.profile.pyro, revealHit)
+      // Only the fastest songs open on CO2. The rest keep it for later.
+      if (this.profile.co2 >= 0.95) this.fireCo2(this.profile.co2, revealHit)
+      this.sweep(this.profile.sweeps, revealHit)
+    }
     this.calm += ((quiet ? 1 : 0) - this.calm) * k
     this.cheer = Math.max(0, this.cheer - dt * 1.14)
     this.response += (this.cheer - this.response) * (1 - Math.exp(-dt * 9))
@@ -439,12 +673,50 @@ export class ShowLights {
       this.lean = this.lift = 0
       this.burstAge = Infinity
       this.response = this.cheer = 0
+      this.revealAge = this.sparkAge = this.confettiAge = this.co2Age = this.rushAge = Infinity
+      this.flashAge = this.hitAge = Infinity
+      this.rush = this.fog = this.hush = 0
+      this.spotHold = this.spotLevel = 0
+      this.heat = this.lasers = this.cooldown = this.blinder = 0
+      this.glare.set(0, 0, 0)
       return
     }
+    this.revealAge += dt
+    this.sparkAge += dt
+    this.confettiAge += dt
+    this.co2Age += dt
+    this.rushAge += dt
+    this.flashAge += dt
+    this.hitAge += dt
+    this.spotHold = Math.max(0, this.spotHold - dt)
+    this.spotLevel = MathUtils.clamp(this.spotLevel + (this.spotHold > 0 ? dt / 0.35 : -dt / 0.8), 0, 1)
+    this.cooldown = Math.max(0, this.cooldown - dt)
+    if (this.heat >= 1 && !this.cooldown) this.climax()
+    if (this.cooldown) this.heat = Math.min(this.heat, 0.9)
+    this.heat = Math.max(0, this.heat - dt * (0.035 + 0.04 * this.heat))
     const fraction = settings.rhythm?.fraction ?? null
     this.sync.x += (Number(fraction !== null) - this.sync.x) * (1 - Math.exp(-dt * 3))
     const hit = settings.rhythm?.accent ?? 0
     this.sync.y += (hit - this.sync.y) * (1 - Math.exp(-dt * (hit > this.sync.y ? 35 : 12)))
+    // A drop: the microphone hears a strong beat after three quiet seconds
+    // of playback. A tapped tempo pulses on every beat and never counts.
+    const kick = settings.rhythm?.listening ? hit : 0
+    const lull = this.hush
+    this.hush = kick > 0.35 || !settings.rhythm?.listening || this.live < 0.5 ? 0 : this.hush + dt
+    if (kick > 0.7 && lull > 3) {
+      this.sweep(0.9 * this.profile.sweeps)
+      if (this.profile.co2 >= 0.5 && this.now - this.lastCo2 > 10) this.fireCo2(this.profile.co2)
+    }
+    const r = this.rushAge
+    const swing =
+      r < 0 ? 0 : this.rushPower * MathUtils.smoothstep(r, 0, 0.35) * Math.exp(-Math.max(0, r - 0.35) * 0.9)
+    // A new swing starts from zero. Fade the last one at its own pace until
+    // the new one overtakes it, so hits in quick succession never jerk the
+    // beams back and forth.
+    this.rush = Math.max(swing, this.rush * Math.exp(-dt * 0.9))
+    // Fog rolls in over a few seconds and thins while the show is paused.
+    const fog = this.profile.fog * (0.55 + 0.45 * this.live)
+    this.fog += (fog - this.fog) * (1 - Math.exp(-dt * 0.45))
     if (fraction !== null) {
       // Pull towards the nearest beat without reversing an arm mid-swing.
       const stride = quiet ? 0.5 : 1
@@ -459,8 +731,29 @@ export class ShowLights {
     this.reactions.z = Math.max(0, this.reactions.z - dt * 4.2)
     const swell = (0.5 - 0.5 * Math.cos((this.houseBeat * Math.PI) / 8)) ** 3
     const energy =
-      Math.min(1, this.response + 0.57 * swell * this.live + 0.58 * this.sync.y) * (1 - 0.34 * this.calm)
-    this.cue.set(this.clock, this.houseBeat, energy, beams)
+      Math.min(1, this.response + 0.57 * swell * this.live + 0.58 * this.sync.y + 0.42 * this.heat) *
+      (1 - 0.34 * this.calm)
+    const stage =
+      beams * this.revealLevel() * (1 - 0.45 * this.house) * (1 - 0.62 * this.dim) * (1 + 0.18 * this.heat)
+    this.cue.set(this.clock, this.houseBeat, energy, stage)
+    const flash =
+      this.flashPower * MathUtils.smoothstep(this.flashAge, 0, 0.05) * Math.exp(-this.flashAge * 2.4)
+    const jets =
+      this.sparkPower *
+      MathUtils.smoothstep(this.sparkAge, 0, 0.15) *
+      (1 - MathUtils.smoothstep(this.sparkAge, sparkDuration - 0.3, sparkDuration + 0.5))
+    const ember = 0.42 * jets * (0.92 + 0.08 * Math.sin(this.now * 23))
+    const wash = (this.blinder = flash + 0.22 * this.applause * this.profile.blinders)
+    this.glare.set(wash + ember, 0.78 * wash + 0.52 * ember, 0.56 * wash + 0.2 * ember)
+    // Lasers need a dark room and a reason: the music, the room or a hit.
+    const accent = this.hitPower * Math.exp(-this.hitAge * 1.6)
+    const finale = this.cooldown > climaxRest - 6 ? 1 : 0
+    const drive = Math.min(
+      1,
+      1.4 * Math.max(0, energy - 0.3) + 0.9 * Math.max(0, this.heat - 0.25) + 0.8 * accent + finale,
+    )
+    const lasers = this.profile.lasers * drive * this.live * (1 - this.house)
+    this.lasers += (lasers - this.lasers) * (1 - Math.exp(-dt * 5))
     // Small, eye-level weight shifts. No sensor permission, no motion of
     // the player plane, and no jumps when the YouTube clock skips.
     const arc = (this.houseBeat * Math.PI) / 8
