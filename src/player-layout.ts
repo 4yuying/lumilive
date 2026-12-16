@@ -43,7 +43,7 @@ export class PlayerLayout {
     this.width = this.venue.clientWidth
     this.height = this.venue.clientHeight
     // Only measure the toolbar positions when layout changes. This includes
-    // device safe areas, translated labels and the bottom sheet on phones.
+    // device safe areas, translated labels and open menus.
     const header = this.header
     const footer = this.footer
     // Hiding the controls in place shouldn't jump the camera mid-song.
@@ -67,6 +67,12 @@ export class PlayerLayout {
       this.dockLeft = 0
       if (this.panel.classList.contains('song-menu')) this.positionPlaylist()
       if (this.panel.classList.contains('dock-menu')) this.positionDockMenu()
+      if (this.panel.classList.contains('tool-menu')) {
+        this.positionToolMenu()
+        // The keyboard can shrink the menu after the browser focused the input.
+        if (resized && document.activeElement?.id === 'nickname')
+          document.activeElement.scrollIntoView({ block: 'nearest' })
+      }
     }
     this.onResize?.()
   }
@@ -110,6 +116,44 @@ export class PlayerLayout {
     style.setProperty('--menu-height', height + 'px')
     this.panel.classList.toggle('fit', !stacked)
     this.panel.classList.toggle('low', height < 380)
+  }
+
+  private positionToolMenu() {
+    const w = this.width,
+      h = this.height
+    const bar = this.header.getBoundingClientRect()
+    const gap = h < 540 ? 7 : 10
+    const top = Math.ceil(bar.bottom + gap)
+    const bottom = this.footer.offsetHeight
+      ? this.footer.offsetTop - gap
+      : h - Math.ceil(parseFloat(getComputedStyle(this.footer).paddingBottom)) - gap
+    const right = Math.floor(bar.right)
+    const stacked = w < 480 || (w < 690 && h >= 540)
+    const style = this.panel.style
+    if (stacked) {
+      // As with the setlist, keep the same iframe above the scrolling menu.
+      // Reserve its full allowance even if a sign-in message arrives later.
+      const room = bottom - this.topInset - gap
+      const target = this.venue.classList.contains('portrait') ? 368 : 200
+      const height = Math.min(460, Math.round(h * 0.53), room - 200, Math.max(240, room - target))
+      const width = Math.min(420, bar.width)
+      style.setProperty('--menu-left', bar.left + (bar.width - width) / 2 + 'px')
+      style.setProperty('--menu-width', width + 'px')
+      style.setProperty('--menu-height', height + 'px')
+      style.setProperty('--menu-top', 'auto')
+      style.setProperty('--menu-bottom', h - bottom + 'px')
+      this.bottomInset = h - bottom + height + gap
+    } else {
+      // Align both menus to the toolbar. Prefer enough room for a 16:9
+      // frame and keep YouTube's 200px minimum on short landscape phones.
+      const width = Math.min(376, Math.max(294, right - 356 - gap), right - 200 - gap)
+      style.setProperty('--menu-left', right - width + 'px')
+      style.setProperty('--menu-width', width + 'px')
+      style.setProperty('--menu-height', Math.min(580, bottom - top) + 'px')
+      style.setProperty('--menu-top', top + 'px')
+      style.setProperty('--menu-bottom', 'auto')
+      this.menuRight = right - width - gap
+    }
   }
 
   private positionDockMenu() {

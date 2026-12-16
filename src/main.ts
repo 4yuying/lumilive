@@ -201,8 +201,7 @@ fromStart.onclick = () => {
 let stick = colors.藍紫
 let reduced = venue?.reduced ?? true
 document.body.classList.toggle('reduced', reduced)
-let pendingJoin: { before: Room['self']; picked: boolean } | undefined
-let editing = false
+let pendingJoin: { before: Room['self']; picked: boolean; form: HTMLFormElement } | undefined
 let opened = ''
 let previousFocus: HTMLElement | null = null
 let lastBroadcast = -Infinity
@@ -212,7 +211,8 @@ if (venue) {
     stick = color
     document.body.style.setProperty('--stick', color)
     refreshStickPicker()
-    if (!pendingJoin) room.setColor(color)
+    if (pendingJoin) pendingJoin.picked = false
+    else room.setColor(color)
   }
 }
 function cheer(key: Cheer) {
@@ -313,29 +313,32 @@ function updatePresence() {
       error.textContent = room.error.startsWith('All')
         ? t('座位已滿，仍可在此觀看。')
         : t('請輸入 1 至 16 個字的暱稱，避免使用特殊符號。')
-      pendingJoin = undefined
     }
-    if (pendingJoin && user && user !== pendingJoin.before) {
-      const { picked } = pendingJoin
-      pendingJoin = undefined
-      if (venue && !editing) {
-        venue.view = 0
-        el('#view span').textContent = t(views[0].name)
-      }
-      if (venue) {
-        if (picked) venue.palette.choose(user.color)
-        else room.setColor(stick)
-      } else {
-        stick = user.color
-        document.body.style.setProperty('--stick', player.song.sticks ?? stick)
-      }
-      closePanel()
-      notice(
-        editing
-          ? t('已更新座位') + ' · ' + seat(user.seat)
-          : t('{0}，歡迎入場', user.name) + ' · ' + seat(user.seat),
-      )
+  }
+  // The room may confirm a seat after the viewer opens a different menu.
+  // Keep the colour in sync without dismissing that menu or moving the camera.
+  if (room.error || !room.nickname) pendingJoin = undefined
+  if (pendingJoin && user && user !== pendingJoin.before) {
+    const { picked, form, before } = pendingJoin
+    pendingJoin = undefined
+    if (venue) {
+      if (picked) venue.palette.choose(user.color)
+      else room.setColor(stick)
+    } else {
+      stick = user.color
+      document.body.style.setProperty('--stick', player.song.sticks ?? stick)
     }
+    if (!form.isConnected) return
+    if (venue && !before) {
+      venue.view = 0
+      el('#view span').textContent = t(views[0].name)
+    }
+    closePanel()
+    notice(
+      before
+        ? t('已更新座位') + ' · ' + seat(user.seat)
+        : t('{0}，歡迎入場', user.name) + ' · ' + seat(user.seat),
+    )
   }
 }
 function applyLanguage() {
@@ -379,19 +382,14 @@ function seat(number: number) {
 function closePanel(restoreFocus = true) {
   playlist.unmount()
   panel.hidden = true
-  panel.classList.remove('song-menu', 'dock-menu', 'entry-panel', 'sliding')
-  el('#venue').inert = false
-  panel.removeAttribute('role')
-  panel.removeAttribute('aria-modal')
+  panel.classList.remove('song-menu', 'dock-menu', 'tool-menu', 'sliding')
   el('[data-panel][aria-expanded="true"]')?.setAttribute('aria-expanded', 'false')
   contents.replaceChildren()
-  pendingJoin = undefined
   opened = ''
   room.observe(false)
   // Queue edits can add or remove the only other playable video.
   if (player.state === 'error') updatePlayback()
-  // The mobile sheet hides both toolbars. Restore the full stage geometry
-  // in this frame, before the new player becomes interactive.
+  // Restore the stage and toolbars together before the next pointer event.
   layout.measure()
   if (restoreFocus) previousFocus?.focus({ preventScroll: true })
 }
@@ -468,7 +466,7 @@ function slideColors() {
   }
 }
 function renderJoin() {
-  editing = !!room.nickname
+  const editing = !!room.nickname
   contents.innerHTML = `
     <form id="joinform">
       <label for="nickname">${t('觀眾暱稱')}</label>
@@ -491,14 +489,15 @@ function renderJoin() {
   el('#joinform .swatches').onclick = (e) => {
     if (e.target instanceof HTMLInputElement) picked = true
   }
-  el<HTMLFormElement>('#joinform').onsubmit = (e) => {
+  const form = el<HTMLFormElement>('#joinform')
+  form.onsubmit = (e) => {
     e.preventDefault()
     if (!name.value.trim()) {
       el('#error').textContent = t('請先輸入暱稱。')
       name.focus()
       return
     }
-    pendingJoin = { before: room.self, picked }
+    pendingJoin = { before: room.self, picked, form }
     const color = picked ? el<HTMLInputElement>('[name=color]:checked').value : stick
     if ((e as SubmitEvent).submitter?.id === 'local-seat') room.joinLocal(name.value, color)
     else room.join(name.value, color)
@@ -518,8 +517,7 @@ function renderJoin() {
   if (!editing && directChat) {
     const google = document.createElement('section')
     google.className = 'entry-google'
-    const label = document.createElement('strong')
-    label.textContent = t('要登入 Google 嗎？')
+    google.ariaLabel = t('要登入 Google 嗎？')
     const description = document.createElement('p')
     description.textContent = t('Google 登入可用於 YouTube 直播留言，也可以直接用暱稱入場。')
     const button = document.createElement('button')
@@ -527,7 +525,7 @@ function renderJoin() {
     button.textContent = t('使用 Google 登入')
     const status = document.createElement('p')
     status.setAttribute('role', 'status')
-    google.append(label, description, button, status)
+    google.append(button, description, status)
     contents.prepend(google)
     let identity: Awaited<ReturnType<typeof loadIdentity>> | undefined
     const ready = () => {
@@ -731,7 +729,7 @@ function preferences() {
     setLocale(language.value)
     status.textContent = ''
     applyLanguage()
-    el('#heading').textContent = t('場館設定')
+    el('#heading').replaceChildren(createElement(Settings), t('場館設定'))
     preferences()
     el('#language').focus({ preventScroll: true })
   }
@@ -802,18 +800,9 @@ function openPanel(which: string, sliding = false) {
   panel.classList.toggle('sliding', sliding)
   panel.classList.toggle('song-menu', which === 'songs')
   panel.classList.toggle('dock-menu', which === 'views' || which === 'beat' || which === 'colors')
-  const entering = which === 'join' && !room.nickname
-  panel.classList.toggle('entry-panel', entering)
-  el('#venue').inert = entering
-  if (entering) {
-    panel.setAttribute('role', 'dialog')
-    panel.setAttribute('aria-modal', 'true')
-  } else {
-    panel.removeAttribute('role')
-    panel.removeAttribute('aria-modal')
-  }
+  panel.classList.toggle('tool-menu', which === 'prefs' || which === 'join')
   panel.hidden = false
-  panel.scrollTop = 0
+  contents.scrollTop = 0
   contents.replaceChildren()
   const titles: Record<string, string> = {
     join: room.self ? t('我的座位') + ' · ' + seat(room.self.seat) : t('登入入場'),
@@ -826,6 +815,8 @@ function openPanel(which: string, sliding = false) {
   el('#heading').textContent = titles[which]
   el('#heading').style.color = ''
   if (which === 'songs') el('#heading').prepend(createElement(ListMusic))
+  if (which === 'prefs') el('#heading').prepend(createElement(Settings))
+  if (which === 'join') el('#heading').prepend(createElement(room.nickname ? UserRound : Ticket))
   if (!sliding) el('#close').focus({ preventScroll: true })
   if (which === 'join') renderJoin()
   room.observe(which === 'join')

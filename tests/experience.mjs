@@ -273,8 +273,12 @@ async function preshowNotices() {
   for (const [width, height] of [[390, 844], [320, 568], [568, 320], [844, 390], [1360, 858]]) {
     await page.setViewportSize({ width, height })
     await page.waitForFunction(() => {
+      // The old note can fit a larger viewport before ResizeObserver has
+      // positioned the player and its controls for the new orientation.
       const rect = document.querySelector('#preshow').getBoundingClientRect()
-      return rect.right <= innerWidth && rect.bottom <= innerHeight
+      const video = document.querySelector('#ytstage').getBoundingClientRect()
+      return rect.right <= innerWidth && rect.bottom <= innerHeight &&
+        Math.abs(video.left + video.right - innerWidth) <= 2
     })
     await note.waitFor()
     await validate(page, 'preshow ' + width)
@@ -753,6 +757,72 @@ async function weekendTenChapters() {
   await page.waitForFunction(() => document.querySelector('#title').textContent === 'あいつら全員同窓会')
   await page.close()
 }
+async function toolMenus() {
+  for (const hash of ['', '#DD882w-CWFI']) {
+    const page = await visit(1360, 858, true, hash)
+    const frame = await page.locator('#ytstage').elementHandle()
+    const before = await frame.boundingBox()
+    const check = () => page.waitForFunction(() => {
+      const box = (selector) => document.querySelector(selector).getBoundingClientRect()
+      const menu = box('#panel')
+      const video = box('#ytstage')
+      const footer = box('footer')
+      const contents = document.querySelector('#contents')
+      return (
+        !document.querySelector('#venue').inert &&
+        document.querySelector('#venue').clientWidth === innerWidth &&
+        menu.top >= box('header').bottom &&
+        menu.left >= 0 && menu.right <= innerWidth && menu.bottom <= innerHeight &&
+        (!footer.height || menu.bottom < footer.top) &&
+        contents.clientHeight > 0 && contents.scrollWidth <= contents.clientWidth + 1 &&
+        video.width >= 200 && video.height >= 200 &&
+        (video.right < menu.left || video.bottom < menu.top)
+      )
+    })
+    await page.tap('#settings')
+    await check()
+    await page.locator('#replay-guide').scrollIntoViewIfNeeded()
+    assert.ok(await page.locator('#contents').evaluate((node) => node.scrollTop > 0))
+    for (const [width, height] of [[390, 844], [844, 390], [480, 320], [320, 568], [1360, 858]]) {
+      await page.setViewportSize({ width, height })
+      await check()
+      await page.tap('#login')
+      await check()
+      assert.equal(await page.locator('#contents').evaluate((node) => node.scrollTop), 0)
+      assert.equal(await page.getAttribute('#settings', 'aria-expanded'), 'false')
+      await page.tap('#settings')
+      await check()
+    }
+    await page.tap('#login')
+    await page.locator('#nickname').pressSequentially('Hi')
+    assert.equal(await page.inputValue('#nickname'), 'Hi')
+    await page.keyboard.press('Escape')
+    assert.equal(await page.evaluate(() => document.activeElement.id), 'login')
+    assert.deepEqual(await frame.boundingBox(), before, 'closing a tool menu restores the same player')
+    if (!hash) {
+      await observeStage(page)
+      await page.tap('#login')
+      await page.fill('#nickname', 'Sora')
+      await page.tap('#joinform [value="#73f7ce"]')
+      await page.waitForSelector('#joinform button:enabled.primary')
+      // Switch panels in the same turn, before the server can confirm the seat.
+      await page.evaluate(() => {
+        document.querySelector('#joinform').requestSubmit()
+        document.querySelector('#settings').click()
+      })
+      await page.waitForSelector('#login.joined')
+      assert.ok(await page.isVisible('#language'))
+      assert.equal(await page.evaluate(() => window.studioView.palette.manual), '#73f7ce')
+      assert.equal(await page.evaluate(() => window.studioView.room.self.color), '#73f7ce')
+      await page.tap('#close')
+    }
+    await page.setViewportSize({ width: 480, height: 320 })
+    await page.addStyleTag({ content: ':root { --safe-left: 44px; --safe-right: 44px; }' })
+    await page.tap('#settings')
+    await check()
+    await page.close()
+  }
+}
 async function playlistDock() {
   const page = await visit(1440, 900, false, '#i9igSuaWcE4?t=833')
   await mockPlayer(page, 833)
@@ -1207,6 +1277,7 @@ try {
   await encore()
   await penlightColors()
   await preshowNotices()
+  await toolMenus()
   await playlistDock()
   await personalPlaylist(visit, mockPlayer)
   await beatIdle()

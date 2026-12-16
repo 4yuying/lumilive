@@ -274,17 +274,6 @@ body:not(.reduced) #venue.finale :is(#arena, #spill, #penlight) {
 #status:empty {
   opacity: 0;
 }
-#panel {
-  position: relative;
-  width: 340px;
-  max-width: 100%;
-  padding: 26px;
-  color: #f6f5ff;
-  background: radial-gradient(ellipse 90% 40% at 60% 0%, #211d44, transparent), #0c0d1c;
-  border-left: 1px solid #ffffff20;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-}
 .heading,
 .line,
 .guest {
@@ -292,9 +281,6 @@ body:not(.reduced) #venue.finale :is(#arena, #spill, #penlight) {
   justify-content: space-between;
   align-items: center;
   gap: 10px;
-}
-.heading {
-  margin-bottom: 24px;
 }
 h2 {
   margin: 0;
@@ -629,7 +615,10 @@ input[type='range'] {
 }
 #joinform {
   display: grid;
-  gap: 13px;
+  gap: 8px;
+}
+#joinform fieldset {
+  margin-block: 2px;
 }
 .seat-actions {
   display: flex;
@@ -760,33 +749,10 @@ fieldset {
   body {
     flex-direction: column;
   }
-  #panel {
-    width: 100%;
-    height: min(42dvh, 370px);
-    flex-shrink: 0;
-    padding: 16px 24px 26px;
-    border-top: 1px solid #ffffff24;
-    border-left: 0;
-  }
-  .heading {
-    margin-bottom: 12px;
-  }
-  #contents,
-  #panel .heading {
-    max-width: 450px;
-    margin-inline: auto;
-  }
-  body:has(#panel:not([hidden], .song-menu, .dock-menu)) :is(footer, header, #status, #show) {
-    display: none;
-  }
 }
 @media (max-height: 560px) and (orientation: landscape) {
   body {
     flex-direction: row;
-  }
-  #panel {
-    width: min(330px, 45%);
-    height: 100%;
   }
 }
 @media (prefers-reduced-motion: reduce) {

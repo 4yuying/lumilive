@@ -381,6 +381,37 @@ try {
   assert.equal(await b.locator('#direct-chat').count(), 0)
   assert.equal(await b.isVisible('#chat-toggle'), false)
   await b.close()
+
+  const entry = await visit(390, 844, true)
+  const beforeEntry = requests
+  await entry.evaluate(() => (window.auth = 'cancel'))
+  await entry.tap('#login')
+  await entry.tap('.entry-google button')
+  await entry.locator('.entry-google [role="status"]').filter({ hasText: '登入未完成' }).waitFor()
+  await entry.fill('#nickname', 'Sora')
+  // Shrink the visible area like a keyboard opening after focus.
+  for (const height of [398, 280]) {
+    await entry.setViewportSize({ width: 390, height })
+    await entry.waitForFunction(() => {
+      const box = (selector) => document.querySelector(selector).getBoundingClientRect()
+      const field = box('#nickname')
+      const clip = box('#contents')
+      return document.activeElement.id === 'nickname' && field.top >= clip.top &&
+        field.bottom <= Math.min(clip.bottom, innerHeight) + 1 && box('#ytstage').bottom < box('#panel').top
+    })
+  }
+  await entry.setViewportSize({ width: 390, height: 844 })
+  await entry.tap('#local-seat')
+  assert.ok(await entry.isHidden('#panel'))
+  assert.equal(await entry.textContent('#login'), 'Sora')
+  await entry.tap('#login')
+  assert.equal(await entry.locator('.entry-google').count(), 0)
+  assert.equal(await entry.inputValue('#nickname'), 'Sora')
+  await entry.fill('#nickname', 'Mio')
+  await entry.tap('#joinform button[type="submit"]')
+  assert.equal(await entry.textContent('#login'), 'Mio')
+  assert.equal(requests, beforeEntry)
+  await entry.close()
   assert.deepEqual(errors, [])
   console.log('Mobile direct chat and rotation passed. All Google and YouTube requests were intercepted.')
 } finally {

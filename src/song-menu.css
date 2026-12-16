@@ -1,5 +1,5 @@
-/* PlayerLayout aligns the setlist and seat controls to their footer cards. */
-#panel:is(.song-menu, .dock-menu) {
+/* PlayerLayout leaves space for each menu beside or below the native player. */
+#panel {
   position: fixed;
   display: flex;
   flex-direction: column;
@@ -8,6 +8,7 @@
   left: var(--menu-left);
   bottom: var(--menu-bottom);
   width: var(--menu-width);
+  color: #f6f5ff;
   border: 1px solid #ffffff24;
   border-radius: 22px;
   background: linear-gradient(180deg, #ffffff17, #ffffff05 38%), #0c0d2a99;
@@ -23,14 +24,16 @@
   container: setlist / inline-size;
   padding: 7px 7px 0;
 }
-#panel.dock-menu {
+#panel:is(.dock-menu, .tool-menu) {
   height: auto;
   max-height: var(--menu-height);
   padding: 9px;
+}
+#panel.dock-menu {
   container: dock-menu / inline-size;
   transform-origin: bottom right;
 }
-#panel.dock-menu .heading {
+#panel:is(.dock-menu, .tool-menu) .heading {
   position: static;
   flex: none;
   width: 100%;
@@ -39,17 +42,118 @@
   background: none;
   backdrop-filter: none;
 }
-.dock-menu #heading {
+:is(.dock-menu, .tool-menu) #heading {
   font-size: 16px;
   line-height: 1.25;
 }
-.dock-menu #contents {
+:is(.dock-menu, .tool-menu) #contents {
   width: 100%;
   min-height: 0;
   gap: 6px;
   overflow-y: auto;
   overscroll-behavior: contain;
   scrollbar-width: thin;
+}
+#panel.tool-menu {
+  top: var(--menu-top);
+  container: tools / inline-size;
+  background-color: #0c0d2ac2;
+}
+.tool-menu #heading {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.tool-menu #heading svg {
+  width: 19px;
+  height: 19px;
+  color: #c5baff;
+}
+.tool-menu #contents {
+  padding: 6px 9px 9px;
+  border-top: 1px solid #ffffff1a;
+  overflow-wrap: anywhere;
+  scrollbar-color: #c5baff55 transparent;
+}
+.tool-menu #contents > * {
+  flex: none;
+}
+.tool-menu #contents > .line {
+  gap: 8px;
+  min-height: 42px;
+  padding: 3px 10px;
+  border-radius: 13px;
+  border: 1px solid #ffffff14;
+  background: #ffffff06;
+  font-size: 14px;
+}
+.tool-menu #contents > .line:hover {
+  background: #ffffff10;
+}
+.tool-menu #contents .group {
+  padding-top: 12px;
+  margin-top: 6px;
+  color: #c5baff;
+}
+.tool-menu #contents .group:first-child {
+  border: 0;
+  padding-top: 0;
+}
+.tool-menu #contents .fine {
+  margin-top: 0;
+  color: #c5c5dd;
+}
+.tool-menu :is(#language, #effects) {
+  min-width: 0;
+  max-width: 58%;
+}
+.tool-menu .swatches {
+  gap: 2px;
+  margin-top: 9px;
+}
+.tool-menu .swatches input {
+  height: auto;
+  aspect-ratio: 1;
+}
+.entry-google {
+  display: grid;
+  gap: 5px;
+  margin: 4px 0;
+}
+.entry-google > p:empty {
+  display: none;
+}
+.tool-menu :is(.primary, .secondary) {
+  min-height: 44px;
+  padding-block: 9px;
+  border-radius: 13px;
+  margin: 0;
+}
+.entry-google button {
+  background: #b6aaff12;
+}
+@container tools (width < 270px) {
+  .tool-menu .seat-actions,
+  .tool-menu .beat-line {
+    flex-wrap: wrap;
+  }
+  .tool-menu .seat-actions button {
+    flex-basis: 100%;
+  }
+  .tool-menu #stick-picker button {
+    position: static;
+    max-width: 100%;
+  }
+  .tool-menu #joinform .swatches {
+    gap: 0;
+  }
+}
+.tools:has(#settings[aria-expanded='true']) {
+  border-color: #c0b5ff80;
+}
+#login[aria-expanded='true'] {
+  outline: 2px solid #c0b5ff80;
+  outline-offset: 3px;
 }
 .camera-choices {
   display: grid;
@@ -141,7 +245,8 @@
   max-height: var(--menu-height);
 }
 @media (prefers-reduced-transparency: reduce) {
-  #panel:is(.song-menu, .dock-menu) {
+  #panel,
+  #panel.tool-menu {
     background: #10112ef7;
   }
 }
@@ -197,7 +302,7 @@
     opacity: 1;
   }
 }
-.reduced #panel:is(.song-menu, .dock-menu),
+.reduced #panel,
 .reduced .song-menu #contents {
   animation: none;
 }
@@ -276,13 +381,51 @@
   }
 }
 @media (max-width: 689px), (max-height: 539px) {
-  #venue:has(+ .song-menu) :is(#cheers, .views) {
+  #venue:has(+ :is(.song-menu, .tool-menu)) :is(#cheers, .views) {
     display: none;
   }
-  #venue:has(+ .song-menu) footer {
+  #venue:has(+ :is(.song-menu, .tool-menu)) footer {
     grid-template-columns: minmax(0, 1fr);
     grid-template-areas: 'transport';
     gap: 0;
+  }
+}
+/* Leave space to type on short screens. Portrait broadcasts normally use
+   side controls here, so return the tools to the top while a menu is open. */
+@media (max-height: 539px), (max-width: 689px) and (max-height: 630px) {
+  #venue:has(+ .tool-menu) footer {
+    display: none;
+  }
+}
+@media (max-height: 539px) and (min-width: 480px) {
+  #venue.portrait:has(+ .tool-menu) header {
+    --side-controls: 0;
+    display: flex;
+  }
+  #venue.portrait:has(+ .tool-menu) .tools {
+    display: flex;
+  }
+}
+@media (max-height: 430px) and (max-width: 479px) {
+  #venue:has(+ .tool-menu) header > * {
+    display: none;
+  }
+  #panel.tool-menu {
+    padding-block: 2px;
+  }
+  #panel.tool-menu .heading {
+    padding-bottom: 2px;
+  }
+}
+/* A keyboard can leave less than the hall's minimum height. Scroll the
+   menu and the player together instead of pinning one over the other. */
+@media (max-height: 319px) {
+  body:has(#panel.tool-menu) {
+    position: relative;
+    overflow-y: auto;
+  }
+  #panel.tool-menu {
+    position: absolute;
   }
 }
 @media (max-width: 689px) and (max-height: 779px), (max-height: 539px) {
