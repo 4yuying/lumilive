@@ -4,9 +4,13 @@ const key = 'lumilive.language'
 const valid = (value: string | null): value is Locale => value !== null && Object.hasOwn(languages, value)
 
 let current: Locale = 'zh-Hant'
+let chosen = false
 try {
   const saved = localStorage.getItem(key)
-  if (valid(saved)) current = saved
+  if (valid(saved)) {
+    chosen = true
+    current = saved
+  }
 } catch {
   /* Storage is optional. */
 }
@@ -17,11 +21,40 @@ export function locale() {
 
 export function setLocale(value: string) {
   if (!valid(value)) return
+  chosen = true
   current = value
   try {
     localStorage.setItem(key, current)
   } catch {
     /* Keep the session choice. */
+  }
+}
+
+export async function detectLocale() {
+  if (chosen || !import.meta.env.PROD) return
+  const request = new AbortController()
+  const timeout = window.setTimeout(() => request.abort(), 900)
+  try {
+    const response = await fetch('/api/locale', { signal: request.signal })
+    if (response.ok) {
+      const result = await response.json()
+      if (typeof result?.locale === 'string' && valid(result.locale)) {
+        current = result.locale
+        return
+      }
+    }
+  } catch {
+    // Location is optional. Continue with the browser language.
+  } finally {
+    clearTimeout(timeout)
+  }
+  for (const language of navigator.languages) {
+    const base = language.toLowerCase().split('-')[0]
+    const candidate = base === 'zh' ? 'zh-Hant' : base
+    if (valid(candidate)) {
+      current = candidate
+      break
+    }
   }
 }
 

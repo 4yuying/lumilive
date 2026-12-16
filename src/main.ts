@@ -34,7 +34,7 @@ import { stickColors as colors, blueEnd, violetEnd } from './penlight-colors'
 import { Venue, views } from './venue'
 import { cheerButtons, react } from './reactions'
 import { cheerControls } from './cheer-controls'
-import { locale, languages, setLocale, t } from './i18n'
+import { detectLocale, locale, languages, setLocale, t } from './i18n'
 import './style.css'
 import './locale.css'
 import { authorize, directChat, entryAuthorization, loadIdentity } from './youtube-chat'
@@ -47,6 +47,8 @@ import { Guide } from './guide'
 import './controls.css'
 import './mobile.css'
 import './song-menu.css'
+
+await detectLocale()
 
 const el = <T extends HTMLElement = HTMLElement>(selector: string) => document.querySelector<T>(selector)!
 const icons: Record<string, IconNode> = {
