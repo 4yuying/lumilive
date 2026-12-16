@@ -60,7 +60,7 @@
 }
 @container venue (690px <= width < 1100px) and (height >= 540px) {
   footer {
-    grid-template-columns: minmax(242px, 1.5fr) auto minmax(94px, 1fr);
+    grid-template-columns: minmax(242px, 1.5fr) minmax(0, auto) max-content;
   }
   #artist {
     font-size: 12px;
@@ -116,9 +116,6 @@
 @container venue (690px <= width < 790px) and (height >= 540px) {
   #login span {
     max-width: 5em;
-  }
-  #cheers:has(#chat-reply) button {
-    width: 56px;
   }
   #follow.locked {
     width: 44px;
@@ -333,6 +330,12 @@
     border-radius: 21px;
     gap: 2px;
   }
+  #cheers [data-kind='wave'] {
+    flex-basis: 1em;
+  }
+  :lang(ja) #cheers [data-kind='wave'] {
+    flex-basis: 2em;
+  }
   #cheers .bubble {
     height: 34px;
     width: 34px;
@@ -445,6 +448,11 @@
 @container venue (width < 390px) {
   #cheers:has(#chat-reply) button {
     font-size: 0;
+  }
+}
+@container venue (width < 350px) and (height >= 540px) {
+  :lang(ja) #cheers button {
+    letter-spacing: -0.05em;
   }
 }
 /* With the phone on its side, use the wings of portrait videos. */
@@ -643,7 +651,9 @@
   }
   .portrait footer {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    grid-template-areas: 'transport views';
+    grid-template-areas:
+      'transport cheers'
+      'transport views';
     align-items: end;
   }
   .portrait #transport {
@@ -673,14 +683,12 @@
     gap: 0;
   }
   .portrait #cheers {
-    position: absolute;
-    right: 0;
-    bottom: calc(100% + 10px);
+    justify-self: end;
     display: grid;
     grid-template-columns: repeat(2, 44px);
     border-radius: 22px;
   }
-  .portrait #chat-reply {
+  .portrait #cheers button:last-child:nth-child(odd) {
     grid-column: 1/-1;
     justify-self: center;
   }
@@ -764,10 +772,6 @@
   }
   .portrait .track {
     gap: 0;
-  }
-  .portrait #cheers {
-    bottom: calc(100% + 6px);
-    gap: 2px;
   }
 }
 /* On short landscape screens the native iframe still needs 200px.

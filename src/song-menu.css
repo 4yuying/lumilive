@@ -77,7 +77,7 @@
 .dock-menu #rhythm {
   padding-inline: 6px;
 }
-#venue:has(+ .dock-menu) .views {
+.views:has([aria-expanded='true']) {
   border-color: #c0b5ff80;
 }
 /* Beside the player, the list is only as tall as its shows. Stacked above

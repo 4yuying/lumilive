@@ -216,6 +216,9 @@ function cheer(key: Cheer) {
   }
 }
 const disposeCheers = cheerControls(el('#cheers'), cheer, venue?.rhythm)
+const stickButton = el('#stick-color')
+stickButton.hidden = !venue
+stickButton.style.setProperty('--swatches', Object.values(colors).join(',') + ',' + colors.藍紫)
 room.onCheer = (person, kind) => {
   if (person.id !== room.self?.id) react(venue, person, kind, false, reduced)
 }
@@ -331,6 +334,10 @@ function applyLanguage() {
   el('#songs').title = t('開啟歌單')
   el('#cheers').ariaLabel = t('應援動作')
   el('#cheers').innerHTML = cheerButtons()
+  // Keep the menu trigger and its listener when rebuilding the translated cheers.
+  el('[data-kind=wave]').after(stickButton)
+  stickButton.title = t('螢光棒顏色')
+  stickButton.lastElementChild!.textContent = t('換色')
   el('#encore strong').textContent = t('アンコール')
   el('#stop-encore').textContent = t('停止安可')
   preshow.localize()
@@ -389,6 +396,8 @@ function mountStickPicker() {
     <button type="button">${t('跟隨全場')}</button>
     ${swatches('personal-stick')}
     <p class="fine">${t('手選顏色會保留到下次自動換色。')}</p>`
+  if (picker.classList.contains('quick-colors'))
+    picker.querySelector('.swatches')!.after(picker.querySelector('button')!)
   const choose = (color?: string) => {
     venue!.palette.choose(color)
     if (!reduced) venue!.wave()
@@ -721,7 +730,7 @@ function openPanel(which: string) {
     button.ariaExpanded = String(button === previousFocus)
   opened = which
   panel.classList.toggle('song-menu', which === 'songs')
-  panel.classList.toggle('dock-menu', which === 'views' || which === 'beat')
+  panel.classList.toggle('dock-menu', which === 'views' || which === 'beat' || which === 'colors')
   const entering = which === 'join' && !room.nickname
   panel.classList.toggle('entry-panel', entering)
   el('#venue').inert = entering
@@ -740,6 +749,7 @@ function openPanel(which: string) {
     songs: t('演出歌單'),
     views: t('切換視角'),
     prefs: t('場館設定'),
+    colors: t('螢光棒顏色'),
     beat: t('螢光棒顏色與節拍'),
   }
   el('#heading').textContent = titles[which]
@@ -748,6 +758,10 @@ function openPanel(which: string) {
   if (which === 'join') renderJoin()
   room.observe(which === 'join')
   if (which === 'prefs') preferences()
+  if (which === 'colors' && venue) {
+    contents.innerHTML = '<fieldset id="stick-picker" class="quick-colors"></fieldset>'
+    mountStickPicker()
+  }
   if (which === 'beat' && venue) {
     contents.innerHTML = '<fieldset id="stick-picker"></fieldset><div id="rhythm"></div><p class="fine"></p>'
     mountStickPicker()

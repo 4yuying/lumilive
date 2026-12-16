@@ -463,6 +463,7 @@ const translations = new Map<string, [string, string, string]>(
     薄荷綠: ['ミントグリーン', 'Mint green', '민트 그린'],
     琥珀黃: ['アンバー', 'Amber', '앰버'],
     揮螢光棒: ['ペンライト', 'Wave', '응원봉'],
+    換色: ['色替え', 'Color', '색상'],
     愛心: ['ハート', 'Heart', '하트'],
     拍手: ['拍手', 'Clap', '박수'],
     星光: ['星', 'Star', '별빛'],

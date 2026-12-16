@@ -122,7 +122,10 @@ export class PlayerLayout {
     const right = Math.floor(footer.right)
     const foot = Math.floor((this.sideControls ? dock.top : footer.top) - gap)
     const stackRoom = foot - this.topInset - 200 - gap
-    const stacked = !raised && !this.sideControls && (w < 690 || h > w) && stackRoom >= 116
+    // Keep the seven swatches above their button when there's room below the stage.
+    const colors = this.footer.querySelector('#stick-color[aria-expanded="true"]')
+    const aboveCheers = colors && !this.venue.classList.contains('portrait') && stackRoom >= 300
+    const stacked = !raised && !this.sideControls && (w < 690 || h > w || aboveCheers) && stackRoom >= 116
     if (this.sideControls) {
       // A portrait video on a sideways phone has playback controls to its left.
       this.dockLeft = Math.ceil(this.transport.getBoundingClientRect().right)
@@ -136,7 +139,12 @@ export class PlayerLayout {
     const style = this.panel.style
     style.setProperty('--menu-width', width + 'px')
     style.setProperty('--menu-height', Math.max(0, Math.min(370, limit)) + 'px')
-    style.setProperty('--menu-left', right - width + 'px')
+    let left = right - width
+    if (stacked && colors) {
+      const button = colors.getBoundingClientRect()
+      left = Math.max(footer.left, Math.min(left, button.left + (button.width - width) / 2))
+    }
+    style.setProperty('--menu-left', left + 'px')
     // A sideways video can move the dock into the header. Leave the dock
     // there and open into the empty wing below the toolbar.
     const bottom = raised ? head + this.panel.offsetHeight : foot
