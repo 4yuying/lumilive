@@ -118,14 +118,16 @@ export class PlayerLayout {
     const dock = this.viewDock.getBoundingClientRect()
     const footer = this.footer.getBoundingClientRect()
     const gap = h < 540 ? 7 : 10
-    const raised = dock.top < this.topInset
+    const sliding = this.panel.classList.contains('sliding')
+    const raised = !sliding && dock.top < this.topInset
     const right = Math.floor(footer.right)
-    const foot = Math.floor((this.sideControls ? dock.top : footer.top) - gap)
+    const foot = Math.floor((this.sideControls && !sliding ? dock.top : footer.top) - gap)
     const stackRoom = foot - this.topInset - 200 - gap
     // Keep the seven swatches above their button when there's room below the stage.
     const colors = this.footer.querySelector('#stick-color[aria-expanded="true"]')
     const aboveCheers = colors && !this.venue.classList.contains('portrait') && stackRoom >= 300
-    const stacked = !raised && !this.sideControls && (w < 690 || h > w || aboveCheers) && stackRoom >= 116
+    const stacked = !raised && !this.sideControls &&
+      (sliding ? stackRoom >= 80 : (w < 690 || h > w || aboveCheers) && stackRoom >= 116)
     if (this.sideControls) {
       // A portrait video on a sideways phone has playback controls to its left.
       this.dockLeft = Math.ceil(this.transport.getBoundingClientRect().right)

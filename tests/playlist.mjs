@@ -178,19 +178,19 @@ export async function personalPlaylist(visit, mockPlayer) {
       !location.hash.includes('list=') &&
       !window.mockPlayer &&
       history.state?.queue?.key !== own &&
-      document.querySelector('#cheers .bubble'),
+      document.querySelector('#songs[aria-expanded="false"]'),
     ownList,
   )
   await b.tap('#songs')
   assert.deepEqual(await names(b), ['Princess Viral', 'HYPE SEEKER'])
   await b.goBack({ waitUntil: 'commit' })
-  // The HTML already contains a hidden panel before the restored document
-  // binds the controls. Wait for the restored queue and active controls.
+  // The hidden panel and color icon are in the initial HTML. Only the
+  // bound menu buttons have aria-expanded, so wait for the songs trigger.
   await b.waitForFunction(
     (own) =>
       history.state?.queue?.key === own &&
       document.querySelector('#panel')?.hidden &&
-      document.querySelector('#cheers .bubble'),
+      document.querySelector('#songs[aria-expanded="false"]'),
     ownList,
   )
   await b.tap('#songs')
@@ -198,6 +198,7 @@ export async function personalPlaylist(visit, mockPlayer) {
   await action(b, 'more').first().tap()
   await action(b, 'remove').tap()
   await b.reload({ waitUntil: 'domcontentloaded' })
+  await b.waitForSelector('#songs[aria-expanded="false"]')
   await b.tap('#songs')
   assert.deepEqual(
     await names(b),

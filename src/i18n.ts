@@ -156,6 +156,12 @@ const translations = new Map<string, [string, string, string]>(
     應援色波浪: ['推し色ウェーブ', 'Penlight color wave', '응원봉 색상 웨이브'],
     我的螢光棒: ['自分のペンライト', 'My penlight', '내 응원봉'],
     跟隨全場: ['会場に合わせる', 'Match crowd', '관객석과 맞추기'],
+    '長按「換色」，滑到喜歡的顏色再放開。': [
+      '「色替え」を長押しして、好きな色まで指を滑らせて離します。',
+      'Hold Color, slide to a color, then release.',
+      '색상 버튼을 길게 누르고 원하는 색으로 밀어 손을 떼세요.',
+    ],
+    滑到顏色後放開: ['色に合わせて離す', 'Slide to a color', '원하는 색에서 떼기'],
     '手選顏色會保留到下次自動換色。': [
       '選んだ色は次の自動切り替えまで続きます。',
       'Your color lasts until the next automatic change.',
@@ -626,10 +632,10 @@ const translations = new Map<string, [string, string, string]>(
       'Press ▶ to start the show. Open the setlist to pick a song.',
       '▶를 눌러 공연을 시작하세요. 세트리스트에서 곡을 고를 수 있어요.',
     ],
-    '跟著節奏按應援，按住可以連發。全場一起應援，熱度條滿格時舞台會爆發。': [
-      'リズムに合わせて応援しよう。長押しで連続応援。みんなで熱気ゲージを満タンにすると、ステージが盛り上がります。',
-      'Cheer along to the beat, or hold to repeat. When the room fills the heat bar, the stage erupts.',
-      '박자에 맞춰 응원하고, 길게 누르면 연속으로 응원해요. 함께 열기 게이지를 채우면 무대가 터져요.',
+    '跟著節拍應援，集滿熱度就能點亮舞台。': [
+      'リズムに合わせて応援し、熱気ゲージを満タンにするとステージが輝きます。',
+      'Cheer to the beat and fill the heat bar to light up the stage.',
+      '박자에 맞춰 응원해 열기 게이지를 채우면 무대가 빛나요.',
     ],
     '點相機換視角，點聲波圖示讓螢光棒跟著節拍。': [
       'カメラで視点を変更、波形アイコンでペンライトを拍に合わせます。',

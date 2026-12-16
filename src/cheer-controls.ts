@@ -2,9 +2,19 @@ import { keys } from './reactions'
 import type { Cheer } from './room'
 import type { Rhythm } from './rhythm'
 
+interface ColorSlide {
+  preview(event: PointerEvent): void
+  finish(release?: PointerEvent): void
+}
+
 // A tap uses the native click so dragging off the button can cancel it.
 // Once a hold has fired, its release must not create a second click.
-export function cheerControls(bar: HTMLElement, cheer: (kind: Cheer) => void, rhythm?: Rhythm) {
+export function cheerControls(
+  bar: HTMLElement,
+  cheer: (kind: Cheer) => void,
+  rhythm?: Rhythm,
+  openColors?: () => ColorSlide,
+) {
   const events = new AbortController()
   const { signal } = events
   const find = (target: EventTarget | null) =>
@@ -14,13 +24,25 @@ export function cheerControls(bar: HTMLElement, cheer: (kind: Cheer) => void, rh
   let key = ''
   let timer = 0
   let suppress: HTMLButtonElement | null = null
+  let slide: ColorSlide | undefined
 
-  function stop() {
+  function stop(event?: Event) {
     clearTimeout(timer)
     held?.classList.remove('holding')
     held = null
     pointer = undefined
     key = ''
+    slide?.finish(event instanceof PointerEvent && event.type === 'pointerup' ? event : undefined)
+    slide = undefined
+  }
+
+  function startSlide() {
+    if (!openColors || !held?.isConnected || bar.closest('[hidden]') || document.hidden) return stop()
+    clearTimeout(timer)
+    held.classList.remove('holding')
+    suppress = held
+    slide = openColors()
+    return slide
   }
 
   function repeat() {
@@ -37,11 +59,18 @@ export function cheerControls(bar: HTMLElement, cheer: (kind: Cheer) => void, rh
   bar.addEventListener(
     'click',
     (event) => {
+      // Capture before the color button's own menu handler. Keyboard clicks
+      // have no pointer sequence and always keep their normal action.
+      if (event.detail && event.target instanceof Node && suppress?.contains(event.target)) {
+        event.stopPropagation()
+        suppress = null
+        return
+      }
       const button = find(event.target)
-      if (button && (button !== suppress || !event.detail)) cheer(button.dataset.kind as Cheer)
+      if (button) cheer(button.dataset.kind as Cheer)
       suppress = null
     },
-    { signal },
+    { signal, capture: true },
   )
 
   bar.addEventListener(
@@ -50,12 +79,13 @@ export function cheerControls(bar: HTMLElement, cheer: (kind: Cheer) => void, rh
       if (event.button !== 0 || !event.isPrimary) return
       stop()
       suppress = null
-      const button = find(event.target)
-      if (!button?.matches('[data-kind=wave], [data-kind=clap]')) return
+      if (!(event.target instanceof Element)) return
+      const button = event.target.closest<HTMLButtonElement>('#stick-color, [data-kind=wave], [data-kind=clap]')
+      if (!button) return
       held = button
       pointer = event.pointerId
       button.setPointerCapture(pointer)
-      timer = window.setTimeout(repeat, 330)
+      timer = button.id === 'stick-color' ? window.setTimeout(startSlide, 260) : window.setTimeout(repeat, 330)
     },
     { signal },
   )
@@ -63,7 +93,17 @@ export function cheerControls(bar: HTMLElement, cheer: (kind: Cheer) => void, rh
     'pointermove',
     (event) => {
       if (!held || pointer !== event.pointerId) return
+      if (slide) return slide.preview(event)
       const rect = held.getBoundingClientRect()
+      // A stationary wave still repeats. Sliding up from a held wave
+      // switches to the same picker without starting another cheer.
+      if (
+        openColors && event.clientY < rect.top - 8 &&
+        (held.id === 'stick-color' || held.matches('[data-kind=wave].holding'))
+      ) {
+        startSlide()?.preview(event)
+        return
+      }
       if (
         event.clientX < rect.left - 8 ||
         event.clientX > rect.right + 8 ||
@@ -77,7 +117,7 @@ export function cheerControls(bar: HTMLElement, cheer: (kind: Cheer) => void, rh
     { signal },
   )
   function release(event: PointerEvent) {
-    if (pointer === event.pointerId) stop()
+    if (pointer === event.pointerId) stop(event)
   }
   bar.addEventListener('pointerup', release, { signal })
   bar.addEventListener('pointercancel', release, { signal })

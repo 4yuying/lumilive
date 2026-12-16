@@ -215,7 +215,7 @@ function cheer(key: Cheer) {
     lastBroadcast = now
   }
 }
-const disposeCheers = cheerControls(el('#cheers'), cheer, venue?.rhythm)
+const disposeCheers = cheerControls(el('#cheers'), cheer, venue?.rhythm, venue ? slideColors : undefined)
 const stickButton = el('#stick-color')
 stickButton.hidden = !venue
 stickButton.style.setProperty('--swatches', Object.values(colors).join(',') + ',' + colors.藍紫)
@@ -336,7 +336,8 @@ function applyLanguage() {
   el('#cheers').innerHTML = cheerButtons()
   // Keep the menu trigger and its listener when rebuilding the translated cheers.
   el('[data-kind=wave]').after(stickButton)
-  stickButton.title = t('螢光棒顏色')
+  stickButton.title = t('長按「換色」，滑到喜歡的顏色再放開。')
+  stickButton.ariaDescription = stickButton.title
   stickButton.lastElementChild!.textContent = t('換色')
   el('#encore strong').textContent = t('アンコール')
   el('#stop-encore').textContent = t('停止安可')
@@ -360,7 +361,7 @@ function seat(number: number) {
 function closePanel() {
   playlist.unmount()
   panel.hidden = true
-  panel.classList.remove('song-menu', 'dock-menu', 'entry-panel')
+  panel.classList.remove('song-menu', 'dock-menu', 'entry-panel', 'sliding')
   el('#venue').inert = false
   panel.removeAttribute('role')
   panel.removeAttribute('aria-modal')
@@ -390,21 +391,63 @@ function refreshStickPicker() {
   for (const input of picker.querySelectorAll('input')) input.checked = input.value === venue!.palette.manual
   picker.querySelector('button')!.ariaPressed = String(!venue!.palette.manual)
 }
+function chooseStick(color?: string) {
+  venue!.palette.choose(color)
+  if (!reduced) venue!.wave()
+}
 function mountStickPicker() {
   const picker = el('#stick-picker')
   picker.innerHTML = `<legend>${t('我的螢光棒')}</legend>
     <button type="button">${t('跟隨全場')}</button>
     ${swatches('personal-stick')}
     <p class="fine">${t('手選顏色會保留到下次自動換色。')}</p>`
-  if (picker.classList.contains('quick-colors'))
+  if (picker.classList.contains('quick-colors')) {
     picker.querySelector('.swatches')!.after(picker.querySelector('button')!)
-  const choose = (color?: string) => {
-    venue!.palette.choose(color)
-    if (!reduced) venue!.wave()
+    const tip = document.createElement('p')
+    tip.className = 'fine'
+    tip.textContent = t('長按「換色」，滑到喜歡的顏色再放開。')
+    picker.append(tip)
   }
-  picker.onchange = (e) => choose((e.target as HTMLInputElement).value)
-  picker.querySelector('button')!.onclick = () => choose()
+  picker.onchange = (e) => chooseStick((e.target as HTMLInputElement).value)
+  picker.querySelector('button')!.onclick = () => chooseStick()
   refreshStickPicker()
+}
+function slideColors() {
+  openPanel('colors', true)
+  const picker = el('#stick-picker')
+  const swatches = [...picker.querySelectorAll('input')]
+  const heading = el('#heading')
+  let current: HTMLInputElement | undefined
+  // The trigger owns pointer capture. Include the gaps between swatches
+  // and use the nearest centre when a narrow screen needs two rows.
+  function preview(event: PointerEvent) {
+    if (!picker.isConnected) return
+    let next: HTMLInputElement | undefined
+    let best = Infinity
+    for (const input of swatches) {
+      const box = input.getBoundingClientRect()
+      const x = Math.abs(event.clientX - box.left - box.width / 2)
+      const y = Math.abs(event.clientY - box.top - box.height / 2)
+      if (x > 22 || y > 22 || x * x + y * y >= best) continue
+      best = x * x + y * y
+      next = input
+    }
+    if (current === next) return
+    current?.classList.remove('preview')
+    current = next
+    current?.classList.add('preview')
+    heading.textContent = current?.title ?? t('滑到顏色後放開')
+    heading.style.color = current ? `color-mix(in srgb, ${current.value} 70%, white)` : ''
+  }
+  return {
+    preview,
+    finish(release?: PointerEvent) {
+      if (!picker.isConnected) return
+      if (release) preview(release)
+      if (release && current) chooseStick(current.value)
+      closePanel()
+    },
+  }
 }
 function renderJoin() {
   editing = !!room.nickname
@@ -717,8 +760,8 @@ function preferences() {
     document.body.classList.toggle('reduced', reduced)
   }
 }
-function openPanel(which: string) {
-  if (opened === which) {
+function openPanel(which: string, sliding = false) {
+  if (opened === which && !sliding) {
     closePanel()
     return
   }
@@ -729,6 +772,7 @@ function openPanel(which: string) {
   for (const button of document.querySelectorAll<HTMLElement>('[data-panel]'))
     button.ariaExpanded = String(button === previousFocus)
   opened = which
+  panel.classList.toggle('sliding', sliding)
   panel.classList.toggle('song-menu', which === 'songs')
   panel.classList.toggle('dock-menu', which === 'views' || which === 'beat' || which === 'colors')
   const entering = which === 'join' && !room.nickname
@@ -749,12 +793,13 @@ function openPanel(which: string) {
     songs: t('演出歌單'),
     views: t('切換視角'),
     prefs: t('場館設定'),
-    colors: t('螢光棒顏色'),
+    colors: sliding ? t('滑到顏色後放開') : t('螢光棒顏色'),
     beat: t('螢光棒顏色與節拍'),
   }
   el('#heading').textContent = titles[which]
+  el('#heading').style.color = ''
   if (which === 'songs') el('#heading').prepend(createElement(ListMusic))
-  el('#close').focus({ preventScroll: true })
+  if (!sliding) el('#close').focus({ preventScroll: true })
   if (which === 'join') renderJoin()
   room.observe(which === 'join')
   if (which === 'prefs') preferences()

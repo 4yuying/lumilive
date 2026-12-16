@@ -77,6 +77,60 @@
 .dock-menu #rhythm {
   padding-inline: 6px;
 }
+/* A held pointer slides across stable targets. Keep the color name above
+   the finger and leave the whole row available as soon as it opens. */
+#panel.sliding {
+  animation: none;
+  padding: 6px;
+  background: #121331f5;
+  pointer-events: none;
+}
+#panel.sliding .heading {
+  justify-content: center;
+  padding: 2px 0;
+}
+.sliding #heading {
+  font-size: 13px;
+  line-height: 18px;
+  white-space: nowrap;
+}
+.sliding :is(#close, #stick-picker button, #stick-picker .fine) {
+  display: none;
+}
+.sliding #stick-picker {
+  margin: 0;
+  padding: 0;
+}
+.sliding #stick-picker.quick-colors .swatches {
+  margin: 0;
+  justify-content: center;
+  gap: 0 6px;
+  padding-block: 3px;
+}
+.sliding .swatches input {
+  flex: none;
+  margin: 3px;
+  width: 30px;
+  height: 30px;
+}
+.sliding .swatches:has(.preview) input:checked:not(.preview) {
+  outline-color: transparent;
+  box-shadow: none;
+}
+.sliding .swatches input.preview {
+  outline: 2px solid white;
+  box-shadow: 0 0 14px var(--swatch);
+}
+@container dock-menu (width < 288px) {
+  .sliding #stick-picker.quick-colors .swatches {
+    gap: 0;
+  }
+  .sliding .swatches input {
+    width: clamp(24px, 25cqw - 6px, 30px);
+    height: auto;
+    aspect-ratio: 1;
+  }
+}
 .views:has([aria-expanded='true']) {
   border-color: #c0b5ff80;
 }

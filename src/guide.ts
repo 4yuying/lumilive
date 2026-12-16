@@ -6,7 +6,7 @@ import { t } from './i18n'
 const key = 'lumilive.guide'
 const steps = [
   { target: '#transport', text: '按 ▶ 開始演出，點「歌單」可以換歌。' },
-  { target: '#cheers', text: '跟著節奏按應援，按住可以連發。全場一起應援，熱度條滿格時舞台會爆發。' },
+  { target: '#cheers', text: '跟著節拍應援，集滿熱度就能點亮舞台。' },
   { target: '.views', text: '點相機換視角，點聲波圖示讓螢光棒跟著節拍。' },
 ]
 // Seconds a tip stays on screen before it steps aside by itself. The first one
@@ -133,7 +133,8 @@ export class Guide {
     if (!target?.offsetWidth) return this.go(this.step + 1)
     // A status region reads out every change, so only real changes are written.
     const count = this.step + 1 + ' / ' + steps.length
-    const text = t(step.text)
+    const colorTip = step.target === '#cheers' && !this.venue.classList.contains('flat')
+    const text = colorTip ? t('長按「換色」，滑到喜歡的顏色再放開。') + ' ' + t(step.text) : t(step.text)
     const label = node.firstElementChild!
     const line = node.lastElementChild!
     if (label.textContent !== count) label.textContent = count

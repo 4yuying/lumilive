@@ -181,6 +181,38 @@ async function penlightColors() {
   await remote('#73f7ce')
   await a.waitForFunction(() => window.studioView.penlight.renderedColor === '#73f7ce')
   assert.equal(await a.getAttribute('#playback', 'data-state'), 'playing')
+  await colorButton.tap()
+
+  // Keep a single real touch down across the button and multiple swatches.
+  const touch = await a.context().newCDPSession(a)
+  async function center(page, selector) {
+    const { x, y, width, height } = await page.locator(selector).boundingBox()
+    return { x: x + width / 2, y: y + height / 2 }
+  }
+  async function finger(type, selector) {
+    const touchPoints = selector ? [await center(a, selector)] : []
+    await touch.send('Input.dispatchTouchEvent', { type, touchPoints })
+  }
+  const amber = '#stick-picker input[value="#ffc867"]'
+  const blue = '#stick-picker input[value="#66dbff"]'
+  for (const cancel of [true, false]) {
+    await finger('touchStart', '#stick-color')
+    await a.waitForSelector('#panel.dock-menu #stick-picker')
+    await finger('touchMove', amber)
+    await a.waitForSelector(amber + '.preview')
+    await finger('touchMove', cancel ? '#stick-color' : blue)
+    await a.waitForSelector(amber + '.preview', { state: 'detached' })
+    if (!cancel) await a.waitForSelector(blue + '.preview')
+    assert.equal(await a.evaluate(() => window.studioView.palette.manual), '#73f7ce')
+    await remote('#73f7ce')
+    await finger('touchEnd')
+    await remote(cancel ? '#73f7ce' : '#66dbff')
+    assert.ok(await a.isHidden('#panel'), 'releasing the gesture must not reopen the picker')
+    assert.equal(await colorButton.getAttribute('aria-expanded'), 'false')
+  }
+  await touch.detach()
+  await colorButton.tap()
+  assert.ok(await a.isChecked(blue))
   await a.evaluate(() => (window.mockPlayer.seconds = 196))
   await remote('#ff79ad')
   assert.equal(await a.locator('#stick-picker :checked').count(), 0)
@@ -200,6 +232,30 @@ async function penlightColors() {
   await a.evaluate(() => (window.mockPlayer.seconds = 470))
   await remote('#ff79ad')
   assert.equal(await a.evaluate(() => window.studioView.lights.waveProgress.value), 1)
+
+  // A captured mouse can also deliver a click to the trigger after pointerup.
+  await b.hover('#stick-color')
+  await b.mouse.down()
+  await b.waitForSelector(amber)
+  const { x, y } = await center(b, amber)
+  await b.mouse.move(x, y)
+  await b.waitForSelector(amber + '.preview')
+  await b.mouse.up()
+  assert.equal(await b.evaluate(() => window.studioView.palette.manual), '#ffc867')
+  assert.ok(await b.isHidden('#panel'))
+
+  // A stationary hold repeats Wave. Moving up turns that hold into a
+  // color gesture, which Escape cancels even before the mouse is released.
+  await b.hover('[data-kind=wave]')
+  await b.mouse.down()
+  await b.waitForSelector('[data-kind=wave].holding')
+  assert.ok(await b.isHidden('#panel'))
+  await b.mouse.move(x, y)
+  await b.waitForSelector(amber + '.preview')
+  await b.keyboard.press('Escape')
+  await b.mouse.up()
+  assert.ok(await b.isHidden('#panel'))
+  assert.equal(await b.evaluate(() => window.studioView.palette.manual), '#ffc867')
   await a.close()
   await b.close()
 }
@@ -270,6 +326,7 @@ async function firstVisitTips() {
   await page.click('#playback')
   assert.ok(await page.isHidden('#preshow'))
   await step(2)
+  assert.match(await tip.textContent(), /長按「換色」/)
   assert.equal(await page.locator('#cheers.guided').count(), 1)
   assert.ok(await clear(), 'the cheer tip leaves the player alone')
   // Quiet mode keeps the controls a tip explains in view.
