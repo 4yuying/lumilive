@@ -19,6 +19,8 @@ export function stageApron(cue: T.Vector4, house: ReturnType<typeof houseBeams>[
     [1, -0.4, 0.73],
     [1, -0.5, 0.8],
     [1, -0.86, 1],
+    // The dark stage skirt screens the backstage glow from the audience pit.
+    [1, -3.4, 2.2],
   ]
   const geometry = new T.PlaneGeometry(1, 1, divisions, profile.length - 1)
   const positions = geometry.getAttribute('position')
@@ -120,7 +122,11 @@ export function stageApron(cue: T.Vector4, house: ReturnType<typeof houseBeams>[
           haze=mix(haze,vec3(.86,.92,1.),smoothstep(0.,.31,-foot.y));
           color=mix(color,haze,blur);
         }
-        gl_FragColor=vec4(rigLight(color,grade*color,world.xy),1.);
+        vec3 lit=rigLight(color,grade*color,world.xy);
+        float skirt=smoothstep(.82,1.38,y);
+        // Light falls away beneath the lower LED to a matte navy surface.
+        vec3 shadow=mix(vec3(.032,.034,.062),vec3(.012,.020,.102),smoothstep(1.20,2.2,y));
+        gl_FragColor=vec4(mix(lit,shadow,skirt),1.);
       }
     `,
   })

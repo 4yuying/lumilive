@@ -11,7 +11,10 @@ export class PlayerLayout {
   private footer = document.querySelector('footer')!
   private transport = document.getElementById('transport')!
   private panel = document.getElementById('panel')!
+  private viewDock = document.querySelector<HTMLElement>('.views')!
   private menuEdge = 0
+  private menuRight = 0
+  private dockLeft = 0
   private topInset = 0
   private bottomInset = 0
   private sideControls = false
@@ -24,7 +27,7 @@ export class PlayerLayout {
     this.observer = new ResizeObserver(() => this.measure())
     // Device insets are toolbar padding. Observe them even if the browser
     // changes its safe area without changing the visible viewport size.
-    for (const part of [this.venue, this.header, this.footer, this.transport])
+    for (const part of [this.venue, this.header, this.footer, this.transport, this.viewDock])
       this.observer.observe(part, { box: 'border-box' })
     this.measure()
   }
@@ -58,7 +61,10 @@ export class PlayerLayout {
       this.topInset = header.offsetHeight ? header.offsetTop + header.offsetHeight + gap : 0
       this.bottomInset = footer.offsetHeight ? this.height - footer.offsetTop + gap : 0
       this.menuEdge = 0
+      this.menuRight = 0
+      this.dockLeft = 0
       if (this.panel.classList.contains('song-menu')) this.positionPlaylist()
+      if (this.panel.classList.contains('dock-menu')) this.positionDockMenu()
     }
     this.onResize?.()
   }
@@ -104,6 +110,39 @@ export class PlayerLayout {
     this.panel.classList.toggle('low', height < 380)
   }
 
+  private positionDockMenu() {
+    const w = this.width,
+      h = this.height
+    const dock = this.viewDock.getBoundingClientRect()
+    const footer = this.footer.getBoundingClientRect()
+    const gap = h < 540 ? 7 : 10
+    const raised = dock.top < this.topInset
+    const right = Math.floor(footer.right)
+    const foot = Math.floor((this.sideControls ? dock.top : footer.top) - gap)
+    const stackRoom = foot - this.topInset - 200 - gap
+    const stacked = !raised && !this.sideControls && (w < 690 || h > w) && stackRoom >= 116
+    if (this.sideControls) {
+      // A portrait video on a sideways phone has playback controls to its left.
+      this.dockLeft = Math.ceil(this.transport.getBoundingClientRect().right)
+    }
+    const reserveVideo = this.sideControls ? 200 + this.dockLeft : Math.min(356, Math.max(200, right - 238))
+    const room = stacked ? footer.width : right - reserveVideo - gap
+    const width = Math.floor(Math.min(318, Math.max(138, room)))
+    const head = this.sideControls ? Math.max(gap, this.header.offsetTop) : this.topInset
+    const portraitRoom = this.venue.classList.contains('portrait') ? 168 : 0
+    const limit = stacked ? Math.min(stackRoom, Math.max(170, stackRoom - portraitRoom)) : foot - head
+    const style = this.panel.style
+    style.setProperty('--menu-width', width + 'px')
+    style.setProperty('--menu-height', Math.max(0, Math.min(370, limit)) + 'px')
+    style.setProperty('--menu-left', right - width + 'px')
+    // A sideways video can move the dock into the header. Leave the dock
+    // there and open into the empty wing below the toolbar.
+    const bottom = raised ? head + this.panel.offsetHeight : foot
+    style.setProperty('--menu-bottom', h - bottom + 'px')
+    if (stacked) this.bottomInset = Math.max(this.bottomInset, h - bottom + this.panel.offsetHeight + gap)
+    else this.menuRight = right - width - gap
+  }
+
   fit(song: Song, zoom: number) {
     const w = this.width,
       h = this.height
@@ -114,7 +153,9 @@ export class PlayerLayout {
     const minTop = sideControls ? 0 : this.topInset
     const bottom = sideControls ? 0 : this.bottomInset
     const available = Math.max(200, h - minTop - bottom)
-    const roomWidth = this.menuEdge ? Math.max(200, w - this.menuEdge - 8) : w
+    const leftEdge = this.dockLeft || this.menuEdge
+    const rightEdge = this.menuRight || (leftEdge ? w - 8 : w)
+    const roomWidth = Math.max(200, rightEdge - leftEdge)
     let width: number, height: number
     if (portrait) {
       // Quantise both axes together. A 228 × 406 iframe, for example, only
@@ -148,7 +189,7 @@ export class PlayerLayout {
       height = units >= 23 ? units * 9 : 200
     }
     // Use the same pixel-rounded origin for both the iframe and the 3D projection.
-    const left = Math.max(this.menuEdge, Math.round((w - width) / 2))
+    const left = Math.max(leftEdge, Math.min(rightEdge - width, Math.round((w - width) / 2)))
     const aim =
       !minTop && !bottom
         ? 0.5

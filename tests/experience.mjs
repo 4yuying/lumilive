@@ -309,6 +309,9 @@ async function quietPhone() {
   await page.tap('#follow')
   assert.equal(await page.getAttribute('#follow', 'aria-expanded'), 'true')
   assert.equal(await page.isChecked('#mic'), false)
+  const beatPanel = await page.locator('#panel.dock-menu').boundingBox()
+  const dock = await page.locator('.views').boundingBox()
+  assert.ok(beatPanel.y + beatPanel.height < dock.y, 'beat controls open above their shared dock')
   await page.tap('#close')
   assert.equal(await page.getAttribute('#follow', 'aria-expanded'), 'false')
   await page.close()
@@ -983,10 +986,9 @@ try {
   )
   await join(a, 'Nova', '#ff79ad')
   await join(b, '海星', '#73f7ce')
-  await b.click('#attendees')
-  await b.getByText('Nova', { exact: true }).waitFor()
-  assert.equal(await b.locator('.guest').count(), 2)
-  await b.click('#close')
+  assert.equal(await b.locator('#attendees').count(), 0)
+  await observeStage(b)
+  await b.waitForFunction(() => window.studioView.room.members.some(({ name }) => name === 'Nova'))
   await a.click('[data-kind=heart]')
   await b.locator('.tag').filter({ hasText: 'Nova · 愛心' }).waitFor()
   assert.equal(await b.locator('#fx > :not(.tag)').count(), 0)
@@ -1052,9 +1054,7 @@ try {
   await assertConcertSource(a)
   await a.click('#login')
   await a.click('.secondary')
-  await b.click('#attendees')
-  assert.equal(await b.locator('.guest').count(), 1)
-  await b.click('#close')
+  await b.waitForFunction(() => window.studioView.room.members.length === 1)
   for (const page of [a, b]) {
     await page.click('#songs')
     await page.click('[data-group="vertical"]')
@@ -1197,9 +1197,12 @@ try {
         await a.evaluate(() => {
           const screen = document.querySelector('#ytstage').getBoundingClientRect()
           const panel = document.querySelector('#panel').getBoundingClientRect()
-          return screen.right <= panel.left + 1 || screen.bottom <= panel.top + 1
+          const dock = document.querySelector('.views').getBoundingClientRect()
+          const header = document.querySelector('header').getBoundingClientRect()
+          const anchored = dock.top < header.bottom ? panel.top >= dock.bottom : panel.bottom <= dock.top
+          return anchored && (screen.right <= panel.left + 1 || screen.bottom <= panel.top + 1)
         }),
-        'player and camera panel have separate interactive regions',
+        'camera panel opens by its dock without covering the player',
       )
       await options.nth(camera).click()
       await a.locator('#panel').waitFor({ state: 'hidden' })

@@ -12,8 +12,8 @@ test('moving lights face the rear and balcony seats only during a sweep', () => 
   for (const studio of [false, true]) {
     for (const eye of [
       new Vector3(0, 2.25, 26),
-      new Vector3(-5.5, 2.3, 22),
-      new Vector3(5.5, 2.3, 22),
+      new Vector3(-10, 2.3, 19),
+      new Vector3(10, 2.3, 19),
       new Vector3(0, 6.5, 30),
     ]) {
       let peak = 0

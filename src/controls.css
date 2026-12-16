@@ -76,27 +76,6 @@ footer {
   height: 1.48em;
   filter: drop-shadow(0 0 9px #89aaff99);
 }
-#attendees {
-  font:
-    550 15px 'Space Grotesk Variable',
-    sans-serif;
-  color: #e4e6ff;
-  min-height: 44px;
-  gap: 7px;
-  text-shadow: inherit;
-  border-radius: 12px;
-}
-#attendees::before {
-  content: '';
-  width: 1px;
-  height: 19px;
-  margin-right: 11px;
-  background: #f0eeff55;
-}
-#attendees svg {
-  width: 18px;
-  height: 18px;
-}
 /* Frosted glass over the hall. The lights behind show through as soft
    colour, with a bright rim along the top edge. */
 .tools,
@@ -532,9 +511,6 @@ footer {
   background: #beb5ff36;
   color: #e2dcff;
 }
-#attendees[aria-expanded='true'] {
-  color: #ccc2ff;
-}
 /* The two view controls match the cheers beside them: an icon over a short
    label, filling the card. */
 .views .pill {
@@ -701,7 +677,6 @@ body:not(.reduced) #cheers button:active:not(.holding)::after {
       inset 0 1px 1px #fff9,
       0 0 23px #b3acff69;
   }
-  #attendees:hover,
   #songs:hover,
   #artist:hover {
     color: #bfdbff;

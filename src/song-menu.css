@@ -1,6 +1,5 @@
-/* PlayerLayout aligns this popover with the measured playback controls.
-   The other venue panels continue to use the normal sidebar or bottom sheet. */
-#panel.song-menu {
+/* PlayerLayout aligns the setlist and seat controls to their footer cards. */
+#panel:is(.song-menu, .dock-menu) {
   position: fixed;
   display: flex;
   flex-direction: column;
@@ -9,11 +8,8 @@
   left: var(--menu-left);
   bottom: var(--menu-bottom);
   width: var(--menu-width);
-  height: var(--menu-height);
-  container: setlist / inline-size;
   border: 1px solid #ffffff24;
   border-radius: 22px;
-  padding: 7px 7px 0;
   background: linear-gradient(180deg, #ffffff17, #ffffff05 38%), #0c0d2a99;
   box-shadow:
     inset 0 1px 0 #ffffff2e,
@@ -22,6 +18,68 @@
   backdrop-filter: blur(28px) saturate(170%);
   animation: open-setlist 160ms ease-out;
 }
+#panel.song-menu {
+  height: var(--menu-height);
+  container: setlist / inline-size;
+  padding: 7px 7px 0;
+}
+#panel.dock-menu {
+  height: auto;
+  max-height: var(--menu-height);
+  padding: 9px;
+  container: dock-menu / inline-size;
+  transform-origin: bottom right;
+}
+#panel.dock-menu .heading {
+  position: static;
+  flex: none;
+  width: 100%;
+  margin: 0;
+  padding: 0 2px 6px 8px;
+  background: none;
+  backdrop-filter: none;
+}
+.dock-menu #heading {
+  font-size: 16px;
+  line-height: 1.25;
+}
+.dock-menu #contents {
+  width: 100%;
+  min-height: 0;
+  gap: 6px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+.camera-choices {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px;
+  flex: none;
+}
+@container dock-menu (width >= 270px) {
+  .camera-choices {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+.dock-menu .choice {
+  min-height: 44px;
+  padding: 7px 10px;
+  gap: 4px;
+  border-radius: 12px;
+}
+.dock-menu .choice strong {
+  font-size: 14px;
+}
+.dock-menu :is(.line, .fine) {
+  padding-inline: 8px;
+}
+.dock-menu #rhythm {
+  padding-inline: 6px;
+}
+#venue:has(+ .dock-menu) .views {
+  border-color: #c0b5ff80;
+}
 /* Beside the player, the list is only as tall as its shows. Stacked above
    the transport, it keeps the height the player was placed around. */
 #panel.song-menu.fit {
@@ -29,7 +87,7 @@
   max-height: var(--menu-height);
 }
 @media (prefers-reduced-transparency: reduce) {
-  #panel.song-menu {
+  #panel:is(.song-menu, .dock-menu) {
     background: #10112ef7;
   }
 }
@@ -85,7 +143,7 @@
     opacity: 1;
   }
 }
-.reduced #panel.song-menu,
+.reduced #panel:is(.song-menu, .dock-menu),
 .reduced .song-menu #contents {
   animation: none;
 }

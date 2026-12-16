@@ -1,6 +1,5 @@
 import {
   createElement,
-  UsersRound,
   Settings,
   UserRound,
   Maximize,
@@ -52,7 +51,6 @@ await detectLocale()
 
 const el = <T extends HTMLElement = HTMLElement>(selector: string) => document.querySelector<T>(selector)!
 const icons: Record<string, IconNode> = {
-  users: UsersRound,
   settings: Settings,
   user: UserRound,
   ticket: Ticket,
@@ -255,16 +253,12 @@ player.onUnavailable = () => {
   }, 900)
 }
 function updatePresence() {
-  const amount = venue?.crowd.count ?? room.members.length
-  el('#count').textContent = amount.toLocaleString(locale())
-  el('#attendees').title = t('全場含虛擬觀眾，{0} 位已登入', room.members.length)
   const user = room.self
   el('#login span').textContent = user?.name ?? t('登入入場')
   el('#login').classList.toggle('joined', !!user)
   el('#login svg').replaceWith(createElement(user ? UserRound : Ticket))
   el('#login').title = user ? t('我的座位') + ' · ' + seat(user.seat) : t('以暱稱登入')
   venue?.crowd.setMembers(room.members)
-  if (opened === 'guests') renderGuests()
   if (opened === 'join') {
     const submit = el<HTMLButtonElement>('#joinform button')
     submit.disabled = !room.connected
@@ -297,7 +291,6 @@ function applyLanguage() {
   document.documentElement.lang = locale()
   document.title = t('LumiLive · 音ノ乃のの 應援場')
   el('#arena').ariaLabel = t('可拖曳變換視角的 3D 演唱會觀眾席')
-  el('#attendees').ariaLabel = t('觀眾名單')
   el('#settings').title = el('#settings').ariaLabel = t('設定')
   el('#expand').title = el('#expand').ariaLabel = document.fullscreenElement ? t('退出全螢幕') : t('全螢幕')
   controlsBar.localize()
@@ -326,7 +319,7 @@ function seat(number: number) {
 function closePanel() {
   playlist.unmount()
   panel.hidden = true
-  panel.classList.remove('song-menu', 'entry-panel')
+  panel.classList.remove('song-menu', 'dock-menu', 'entry-panel')
   el('#venue').inert = false
   panel.removeAttribute('role')
   panel.removeAttribute('aria-modal')
@@ -341,35 +334,6 @@ function closePanel() {
   // in this frame, before the new player becomes interactive.
   layout.measure()
   previousFocus?.focus({ preventScroll: true })
-}
-function renderGuests() {
-  const virtual = Math.max(0, (venue?.crowd.count ?? 0) - room.members.length)
-  const summary = document.createElement('p')
-  summary.textContent = t(
-    '已入場 {0} 人 · 虛擬觀眾 {1} 人',
-    room.members.length,
-    virtual.toLocaleString(locale()),
-  )
-  if (!room.connected) summary.textContent = t('正在連線至觀眾席…')
-  else if (room.section) summary.textContent += ' · ' + t('座區 {0}', room.section)
-  else if (room.solo) summary.textContent += ' · ' + t('單人模式')
-  contents.replaceChildren(summary)
-  for (const member of room.members) {
-    const guest = document.createElement('div')
-    guest.className = 'guest'
-    guest.innerHTML = '<b></b><span></span><small></small>'
-    guest.style.setProperty('--swatch', member.color)
-    guest.querySelector('span')!.textContent = member.name + (room.self?.id === member.id ? t('（你）') : '')
-    guest.querySelector('small')!.textContent = seat(member.seat)
-    contents.append(guest)
-  }
-  if (!room.self) {
-    const join = document.createElement('button')
-    join.className = 'primary'
-    join.textContent = t('登入入場')
-    join.onclick = () => openPanel('join')
-    contents.append(join)
-  }
 }
 function renderJoin() {
   editing = !!room.nickname
@@ -477,19 +441,21 @@ function choices(
   selected: number,
   choose: (index: number) => void,
 ) {
+  const options = document.createElement('div')
+  options.className = 'camera-choices'
   items.forEach(({ title, subtitle }, i) => {
     const btn = document.createElement('button')
     btn.className = 'choice' + (selected === i ? ' selected' : '')
     btn.setAttribute('aria-pressed', String(selected === i))
-    btn.innerHTML =
-      '<em>0' + (i + 1) + '</em><div><strong>' + title + '</strong><small>' + subtitle + '</small></div>'
+    btn.innerHTML = '<div><strong>' + title + '</strong><small>' + subtitle + '</small></div>'
     if (i === selected) btn.append(createElement(Check))
     btn.onclick = () => {
       choose(i)
       closePanel()
     }
-    contents.append(btn)
+    options.append(btn)
   })
+  contents.append(options)
 }
 
 function showPrograms() {
@@ -694,6 +660,7 @@ function openPanel(which: string) {
     button.ariaExpanded = String(button === previousFocus)
   opened = which
   panel.classList.toggle('song-menu', which === 'songs')
+  panel.classList.toggle('dock-menu', which === 'views' || which === 'beat')
   const entering = which === 'join' && !room.nickname
   panel.classList.toggle('entry-panel', entering)
   el('#venue').inert = entering
@@ -709,7 +676,6 @@ function openPanel(which: string) {
   contents.replaceChildren()
   const titles: Record<string, string> = {
     join: room.self ? t('我的座位') + ' · ' + seat(room.self.seat) : t('登入入場'),
-    guests: t('觀眾席'),
     songs: t('演出歌單'),
     views: t('切換視角'),
     prefs: t('場館設定'),
@@ -719,8 +685,7 @@ function openPanel(which: string) {
   if (which === 'songs') el('#heading').prepend(createElement(ListMusic))
   el('#close').focus({ preventScroll: true })
   if (which === 'join') renderJoin()
-  if (which === 'guests') renderGuests()
-  room.observe(which === 'join' || which === 'guests')
+  room.observe(which === 'join')
   if (which === 'prefs') preferences()
   if (which === 'beat' && venue) {
     contents.innerHTML = '<div id="rhythm"></div><p class="fine"></p>'

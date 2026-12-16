@@ -767,7 +767,7 @@ fieldset {
     max-width: 450px;
     margin-inline: auto;
   }
-  body:has(#panel:not([hidden], .song-menu)) :is(footer, header, #status, #show) {
+  body:has(#panel:not([hidden], .song-menu, .dock-menu)) :is(footer, header, #status, #show) {
     display: none;
   }
 }

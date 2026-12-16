@@ -21,9 +21,6 @@
   .identity {
     gap: 13px;
   }
-  #attendees::before {
-    margin-right: 5px;
-  }
   .pill {
     padding: 0 11px;
     font-size: 13px;
@@ -171,17 +168,6 @@
   .identity {
     gap: 9px;
   }
-  #attendees {
-    font-size: 12px;
-    gap: 4px;
-  }
-  #attendees svg {
-    width: 15px;
-    height: 15px;
-  }
-  #attendees::before {
-    display: none;
-  }
   #login {
     height: 44px;
     padding: 0 12px;
@@ -239,16 +225,6 @@
     top: 2px;
     width: 34px;
     height: 34px;
-  }
-  #attendees {
-    position: relative;
-    min-height: 24px;
-    justify-content: start;
-  }
-  #attendees::after {
-    content: '';
-    position: absolute;
-    inset: -8px -2px -8px;
   }
   #login,
   .pill#view {
@@ -649,9 +625,6 @@
   .portrait .brand img {
     display: none;
   }
-  .portrait #attendees {
-    min-height: 28px;
-  }
   .portrait .tools {
     grid-column: 1/-1;
     display: grid;
@@ -880,7 +853,7 @@
   }
 }
 @media (max-width: 900px) and (orientation: portrait) {
-  #venue.portrait + #panel:not(.song-menu, .entry-panel) {
+  #venue.portrait + #panel:not(.song-menu, .dock-menu, .entry-panel) {
     height: clamp(160px, 100dvh - 368px, min(45dvh, 395px));
   }
 }

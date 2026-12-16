@@ -116,7 +116,7 @@ tIBG9ymUNFU,1:05:08,海星,👏
 - 前排螢光棒會揮過兩側燈架與舞台台階。觀眾的手臂依照座位與影片邊界調整揮棒弧度。第一人稱的手持光棒在寬畫面從側邊揮入，空間不足時改從下方揮入，保留完整的 YouTube 畫面。
 - `src/player.ts` 保留單一官方 YouTube iframe。網站不下載、重製或另行播放影音。光束、螢光棒和場館介面留在播放區外，參考 [YouTube 播放器規範](https://developers.google.com/youtube/terms/required-minimum-functionality)。
 - `src/studio.ts` 為歌回固定鏡位繪製延伸布景，讓白色平台、螢光棒和菱形頂燈接到畫面兩側。`src/cues.ts` 與 `src/lighting.ts` 編排播放器外部的光暈與投光。封面、控制列、字幕和鏡位變化都可能使邊界明顯。可在設定中降低光束強度或減少動態。
-- Vite 開發與預覽使用 `/room`，正式站使用 [Vercel WebSocket](https://vercel.com/docs/functions/websockets) 的 `/api/room`。開啟觀眾名單或入場表單時，瀏覽器才會連線，依影片識別碼的 SHA-256 摘要分房。沒有入座就關閉面板，或登出座位會斷線。多人座位遇到連線中斷會自動重連，座位編號可能改變。正式站的座區編號對應暫時的執行個體，多個個體之間各自獨立。YouTube 聊天室獨立運作。公開使用前應另確認 [ミリプロ指引](https://milpr.com/guideline) 和適用的播放權利。
+- Vite 開發與預覽使用 `/room`，正式站使用 [Vercel WebSocket](https://vercel.com/docs/functions/websockets) 的 `/api/room`。開啟入場表單時，瀏覽器才會連線，依影片識別碼的 SHA-256 摘要分房。沒有入座就關閉面板，或登出座位會斷線。多人座位遇到連線中斷會自動重連，座位編號可能改變。正式站的座區編號對應暫時的執行個體，多個個體之間各自獨立。YouTube 聊天室獨立運作。公開使用前應另確認 [ミリプロ指引](https://milpr.com/guideline) 和適用的播放權利。
 
 ## 驗證
 
