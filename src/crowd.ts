@@ -342,18 +342,14 @@ const pose = /* glsl */ `
     lightTint = tint * (stick.w*brightness + .41*cheer)*lamp;
 
     #ifdef ARM
-      // Compensate for the mirrored arm mesh so both hands swing in
-      // the same world direction. Vary reach and grip, never tempo.
-      float sway = side*cos(phase)*(.94+.06*s)*(1.-.22*calm)*(1.-.7*ripple);
-      float lean = sin(phase);
-      // The tip crests at the centre and eases down at both turnarounds.
-      float arc = .5 + .5*pulse;
+      // Solve the centre pose first. Seat yaw and screen clearance must
+      // not steer the wrist back the other way halfway through a beat.
+      float spanAngle = (.36+.055*s)*(1.-.22*calm)*(1.-.7*ripple);
       float accent = cheer * movement * sin(beat*6.283 + action.y*1.57);
-      float raised = (1.-cheer*movement*.78) * (.51 + .04*arc + .52*pow(r,4.) - .16*crest - .14*hit - lift*1.6);
+      float raised = (1.-cheer*movement*.78) * (.51 + .52*pow(r,4.) - .14*hit - lift*1.6);
       // Shoulder, elbow and wrist angles in front and side elevation.
-      vec3 swing = vec3(-.17 + .15*sway - s*.16, .14 + .27*sway - .07*s,
-                        .03 + sway*(.38 + .07*s) + .035*side*lean + accent*.32);
-      vec3 tilt = vec3(raised*.83-.21, -raised*.96 + .05*lean, -.20 - raised*.45 + .08*lean);
+      vec3 swing = vec3(-.17 - s*.16, .14 - .07*s, .03 + accent*.32);
+      vec3 tilt = vec3(raised*.83-.21, -raised*.96, -.20 - raised*.45);
       float len = .46 + .136*s + .095*step(1.01,stick.w);
       vec3 base = vec3(.2,-.441,.0);
       // Fans on the wings can reach higher. Project each shoulder through
@@ -361,11 +357,15 @@ const pose = /* glsl */ `
       vec3 pivot = base;
       pivot.x *= side;
       pivot.xz = yaw * pivot.xz;
-      pivot = origin + modelMatrix[3].xyz + seat.w * pivot;
+      // Measure from the resting seat, independent of the body's sway.
+      pivot = vec3(seat.x,origin.yz) + modelMatrix[3].xyz + seat.w * pivot;
       float depth = 1. - pivot.z / cameraPosition.z;
       float line = pivot.x - cameraPosition.x * pivot.z / cameraPosition.z;
       float edge = abs(line) - screenHalfWidth * depth;
       float close = subjective*(1.-smoothstep(1.3,4.,cameraPosition.z-origin.z));
+      // Keep sticks more upright where the crowd faces across the stage.
+      float sideOn = smoothstep(.18,.9,abs(traits.w));
+      float bias = .22*side*(1.-sideOn)*clamp(line/max(1.,cameraPosition.z-pivot.z),-1.,1.);
       if (subjective > .5) {
         float wing = smoothstep(-.28,.86,edge-.46*close);
         float reach = mix(.33,.10,wing) + close*.14 - .073*hit;
@@ -374,26 +374,22 @@ const pose = /* glsl */ `
         swing.y += close*(.32+.12*s);
         len = mix(.405,.485,smoothstep(-.28,.86,edge)) + s*.079;
         tilt = vec3(-.18 - reach*1.65 - .35*raised, -.14 - .47*raised-.24*reach, -.13 - .31*raised);
-        swing.z = .025+sway*(.39+.07*s)+.035*side*lean+accent*.24;
+        swing.z = .025+accent*.24;
         #ifndef SECOND
           // At a near corner, keep the grip steady and let the wrist
           // trace the arc through the open space under the screen.
           float corner = close*smoothstep(.01,.18,edge)*(1.-smoothstep(.32,.65,edge));
-          float outward = side*sign(line);
-          swing.y -= corner*(.21*outward + .49*sway);
-          swing.z -= corner*.28*outward;
+          swing.y -= corner*.21*side*sign(line);
+          bias = mix(bias,.28*side*sign(line),corner);
         #endif
       }
-      // Fan out from the viewer at the crest, then rejoin the current beat.
-      float fan = side*ripple*(1.-.25*calm)*clamp((seat.x-cameraPosition.x)*.55,-1.,1.);
-      swing.yz -= vec2(.16,.33)*fan;
       #ifdef SECOND
         if (holding) {
           // Tuck the other elbow down. The second light sweeps in the
           // same direction at head height, below the raised lights.
-          swing.xy = vec2(.09 + .06*sway, .16*sway - .10*s);
+          swing.xy = vec2(.09, -.10*s);
           float nearLift = 1.-smoothstep(.8,2.6,cameraPosition.z-seat.z);
-          tilt = vec3(-2.50 + .52*r + .58*nearLift + .18*lift, -.09, -.18 + .05*lean);
+          tilt = vec3(-2.50 + .52*r + .58*nearLift + .18*lift, -.09, -.18);
         } else {
           // The free hand waits in front of the collar, turned towards the chin.
           swing = vec3(-.04,.25,0.);
@@ -402,6 +398,12 @@ const pose = /* glsl */ `
           lightTint = vec3(0.);
         }
       #endif
+      // Fan out from the viewer at the crest, then rejoin the current beat.
+      float fan = side*ripple*(1.-.25*calm)*clamp((seat.x-cameraPosition.x)*.55,-1.,1.);
+      if (holding) {
+        tilt.z *= 1.-.78*sideOn;
+        swing.yz -= vec2(.16*fan,.33*fan + bias);
+      }
       float gap = 0.;
       if (palms > 0.) {
         // A shared tempo for each pair of hands, with a brief pause on
@@ -524,10 +526,13 @@ const pose = /* glsl */ `
         inward.z = (inward.x*(corner-cameraPosition.x) - inward.y*cameraPosition.y) / cameraPosition.z;
         inward = normalize(inward);
         float room = dot(inward,vec3(corner,0.,0.)-pivot)/seat.w;
-        float clearance = .052 + .045*r + .036*max(0.,raised) + .055*arc;
+        // Leave space for the sides of the arc even at its centre.
+        vec3 reach = lower + v*(.1+(.1+len)*lamp);
+        vec2 limit = abs(inward.xy);
+        float clearance = .052 + .045*r + .036*max(0.,raised) + .46*limit.x;
         inward.xz = rot(-traits.w) * inward.xz;
         inward.x *= side;
-        vec3 tip = upper + lower + v*(.1+(.1+len)*lamp);
+        vec3 tip = upper + reach;
         float height = dot(inward,tip);
         float over = height + clearance - room;
         if (room > .0 && over > -.12) {
@@ -545,6 +550,13 @@ const pose = /* glsl */ `
           mat3 basis = mat3(inward,tangent,cross(inward,tangent));
           turn = basis * mat3(c,d,0., -d,c,0., 0.,0.,1.) * transpose(basis);
         }
+        // A tilted forearm can rise on its way to vertical. Bound the
+        // whole arc once so neither turnaround can enter the screen.
+        vec3 arm = turn*reach;
+        arm.xz = yaw * vec2(side*arm.x,arm.z);
+        float travel = dot(limit,vec2(length(arm.xy),abs(arm.x)));
+        float freeSpace = room - dot(inward,turn*tip) - .04 - .055*limit.x;
+        spanAngle = min(spanAngle,max(0.,freeSpace)/max(.001,travel));
       }
       p = base + turn*(p-base);
       v = turn*v;
@@ -579,6 +591,21 @@ const pose = /* glsl */ `
     #endif
     p.xz = yaw * p.xz;
     n.xz = yaw * n.xz;
+    #ifdef ARM
+      // Sweep both hands parallel to the stage, about the corrected elbow.
+      // The grip, tube and halo turn together even on the angled wings.
+      #ifndef BLOOM
+      if (position.y >= .4)
+      #endif
+      {
+        vec3 joint = base + turn*upper;
+        joint.xz = yaw * vec2(side*joint.x,joint.z);
+        mat2 sweep = rot(spanAngle*cos(phase)*(1.-palms)*movement);
+        p.xy = joint.xy + sweep*(p.xy-joint.xy);
+        v.xy = sweep*v.xy;
+        n.xy = sweep*n.xy;
+      }
+    #endif
     p = origin + p*seat.w;
 
     #ifdef AUDIENCE_LIGHT

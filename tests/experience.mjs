@@ -576,7 +576,7 @@ async function landscapePlayer() {
 async function penlightSwing() {
   const page = await visit(926, 428, true, '#88dUBcRyO8w')
   await observeStage(page)
-  const { samples, sweeps } = await page.evaluate(() => {
+  const { samples, sweeps, wings } = await page.evaluate(() => {
     const { renderer, camera, crowd, canvas } = window.studioView
     renderer.setAnimationLoop(null)
     // Read the WebGL pixels behind the iframe. Exclude the wider soft halos.
@@ -634,11 +634,23 @@ async function penlightSwing() {
       seat.getZ(i) > camera.position.z - 1.2 && traits.getZ(i) > 0 &&
       seat.getX(i) > camera.position.x && seat.getX(i) < camera.position.x + 0.8,
     )
-    body.visible = other.visible = false
-    arm.geometry.instanceCount = 1
-    arm.geometry.setDrawRange(start, count)
+    // Sample both hands of a two-stick fan on each side. Their different
+    // seat angles used to turn the same beat into opposing movements.
+    const paired = Array.from({ length: other.geometry.instanceCount }, (_, i) => i)
+    const sides = [[-1.2, 1], [1.9, 2.1]].map(([across, depth]) => paired.find((i) =>
+      Math.abs(seat.getX(i) - camera.position.x - across) < 0.15 &&
+      Math.abs(camera.position.z - seat.getZ(i) - depth) < 0.15,
+    ))
+    body.visible = false
+    for (const mesh of [arm, other]) {
+      mesh.geometry.instanceCount = 1
+      mesh.geometry.setDrawRange(start, count)
+    }
     const row = new Uint8Array(canvas.width * canvas.height * 4)
-    const sweeps = near.map((i) => {
+    function track(mesh, i) {
+      if (i === undefined) throw new Error('Missing two-stick spectator')
+      arm.visible = mesh === arm
+      other.visible = mesh === other
       const { array, stride } = seat.data
       array.copyWithin(0, i * stride, (i + 1) * stride)
       seat.data.needsUpdate = true
@@ -650,8 +662,11 @@ async function penlightSwing() {
           if (row[j]) return ((Math.floor(j / 4) % canvas.width) - x) / width
         }
       })
-    })
-    return { samples, sweeps }
+    }
+    const sweeps = near.map((i) => track(arm, i))
+    uniforms.calm.value = 0
+    const wings = sides.flatMap((i) => [track(arm, i), track(other, i)])
+    return { samples, sweeps, wings }
   })
   await page.close()
   assert.ok(samples.every((s) => s.visible && s.clear), 'the tubes stay visible below the player throughout the swing')
@@ -661,6 +676,8 @@ async function penlightSwing() {
   assert.equal(sweeps.length, 2)
   for (const xs of sweeps) {
     assert.ok(xs[2] > 0.7 && xs[2] < 1, 'the right-hand sticks pass under the lower right corner')
+  }
+  for (const xs of [...sweeps, ...wings]) {
     for (let i = 0; i < xs.length; i++) {
       const next = xs[(i + 1) % xs.length]
       assert.ok(i < 4 ? next > xs[i] : next < xs[i], 'each stick changes direction only on the beat')
