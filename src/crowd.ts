@@ -1,13 +1,35 @@
 import { spatialLight } from './spatial-light.ts'
 import * as THREE from 'three'
 import type { Cheer, Member } from './room'
-import { houseColor } from './penlight-colors'
-import { penlightWave } from './penlight-wave'
+import { houseColor } from './penlight-colors.ts'
+import { penlightWave } from './penlight-wave.ts'
 import type { ShowLights } from './cues'
-import { audienceLight, houseUniforms, type houseBeams } from './house-beams'
+import { audienceLight, houseUniforms, type houseBeams } from './house-beams.ts'
 
 type Ring = [height: number, width: number, depth?: number, z?: number]
 const tubeRadius = 0.03
+
+// The face and hair are lofted around each spectator's vertical axis. Heads
+// are narrower than the 0.6 m seat pitch with room for a raised arm beside them.
+export const faceRings: Ring[] = [
+  [-0.346, 0.04, 0.043, -0.073],
+  [-0.303, 0.084, 0.109, -0.055],
+  [-0.23, 0.118, 0.141, -0.023],
+  [-0.156, 0.129, 0.153, -0.018],
+  [-0.08, 0.106, 0.128],
+  [-0.036, 0.026],
+]
+export const hairRings: Ring[] = [
+  [-0.319, 0.046, 0.049, 0.037],
+  [-0.284, 0.092, 0.085, 0.026],
+  [-0.23, 0.126, 0.121, 0.021],
+  [-0.168, 0.141, 0.151, 0.009],
+  [-0.108, 0.139, 0.156],
+  [-0.055, 0.121, 0.132],
+  [-0.012, 0.075, 0.096],
+  [0.003, 0.031, 0.043],
+  [0.006, 0.0001],
+]
 
 // Small continuous cross-sections keep the distant silhouettes inexpensive.
 // The joints and light sticks are posed in the vertex shader.
@@ -41,18 +63,12 @@ function silhouette(arm: boolean) {
       [-0.353, 0.117, 0.115],
       [-0.365, 0.096],
     ])
+    // The neck fills the collar opening under the narrower head.
     loft(1, 6, [
-      [-0.41, 0.104],
-      [-0.22, 0.103],
+      [-0.41, 0.096],
+      [-0.22, 0.095],
     ])
-    loft(1, 8, [
-      [-0.346, 0.046, 0.049, -0.083],
-      [-0.303, 0.096, 0.124, -0.063],
-      [-0.23, 0.134, 0.16, -0.026],
-      [-0.156, 0.147, 0.174, -0.021],
-      [-0.08, 0.12, 0.146],
-      [-0.036, 0.03],
-    ])
+    loft(1, 8, faceRings)
     for (const s of [-1, 1]) {
       loft(
         1,
@@ -63,37 +79,27 @@ function silhouette(arm: boolean) {
           [-0.176, 0.022, 0.034],
           [-0.161, 0.006],
         ],
-        0.14 * s,
+        0.123 * s,
       )
     }
-    loft(2, 13, [
-      [-0.319, 0.052, 0.056, 0.042],
-      [-0.284, 0.104, 0.097, 0.03],
-      [-0.23, 0.143, 0.138, 0.024],
-      [-0.168, 0.16, 0.172, 0.01],
-      [-0.108, 0.158, 0.177],
-      [-0.055, 0.138, 0.15],
-      [-0.012, 0.085, 0.109],
-      [0.003, 0.035, 0.049],
-      [0.006, 0.0001],
-    ])
+    loft(2, 13, hairRings)
   } else {
     // Mirror the same arm at the other shoulder during applause.
     loft(0, 7, [
-      [-0.084, 0.01],
-      [-0.03, 0.079],
-      [0.046, 0.087],
-      [0.196, 0.079],
-      [0.213, 0.076],
-      [0.21, 0.058],
+      [-0.084, 0.009],
+      [-0.03, 0.067],
+      [0.046, 0.074],
+      [0.196, 0.067],
+      [0.213, 0.065],
+      [0.21, 0.049],
     ])
     loft(1, 6, [
-      [0.17, 0.061],
-      [0.365, 0.055],
-      [0.409, 0.057],
-      [0.53, 0.062],
-      [0.752, 0.039],
-      [0.815, 0.043],
+      [0.17, 0.052],
+      [0.365, 0.047],
+      [0.409, 0.048],
+      [0.53, 0.053],
+      [0.752, 0.033],
+      [0.815, 0.037],
     ])
     loft(3, 6, [
       [0.72, 0.019],
@@ -103,24 +109,24 @@ function silhouette(arm: boolean) {
       [1, 0.023],
     ])
     loft(1, 7, [
-      [0.793, 0.041, 0.048],
-      [0.827, 0.052, 0.055],
-      [0.848, 0.057, 0.059],
-      [0.858, 0.054, 0.057],
-      [0.877, 0.058, 0.06],
-      [0.901, 0.054, 0.055],
-      [0.918, 0.047, 0.052],
-      [0.933, 0.02, 0.024],
+      [0.793, 0.036, 0.042],
+      [0.827, 0.045, 0.048],
+      [0.848, 0.049, 0.051],
+      [0.858, 0.047, 0.049],
+      [0.877, 0.05, 0.052],
+      [0.901, 0.047, 0.048],
+      [0.918, 0.041, 0.045],
+      [0.933, 0.017, 0.021],
     ])
     loft(
       1.25, // Thumb. Uncurl it separately from the palm.
       5,
       [
-        [0.846, 0.025, 0.025],
-        [0.909, 0.034, 0.025],
-        [0.935, 0.017, 0.021],
+        [0.846, 0.022, 0.022],
+        [0.909, 0.029, 0.022],
+        [0.935, 0.015, 0.018],
       ],
-      -0.03,
+      -0.027,
     )
     loft(4, 8, [
       [0.987, 0.028],
@@ -134,16 +140,16 @@ function silhouette(arm: boolean) {
   const gripCount = indices.length
   if (arm) {
     for (const [i, tip] of [1.002, 1.014, 1, 0.977].entries()) {
-      const z = (1.5 - i) * 0.025
+      const z = (1.5 - i) * 0.022
       loft(
         1.375,
         5,
         [
-          [0.891, 0.021, 0.015, z],
-          [tip - 0.02, 0.016, 0.013, z * 1.1],
-          [tip, 0.007, 0.008, z * 1.15],
+          [0.891, 0.018, 0.013, z],
+          [tip - 0.02, 0.014, 0.011, z * 1.1],
+          [tip, 0.006, 0.007, z * 1.15],
         ],
-        -0.008,
+        -0.007,
       )
     }
   }
@@ -178,6 +184,13 @@ const pose = /* glsl */ `
   attribute vec4 traits;
   attribute vec4 stick;
   attribute vec2 action;
+  #ifdef ARM
+    // Offsets to the nearest neighbours in each seat's own frame: right and
+    // left in the same row, then right and left in the rows ahead and behind.
+    attribute vec4 beside;
+    attribute vec4 ahead;
+    attribute vec4 behind;
+  #endif
   varying vec3 lightTint;
 
   #ifdef BLOOM
@@ -205,6 +218,39 @@ const pose = /* glsl */ `
   mat2 rot(float a) {
     return mat2(cos(a),sin(a),-sin(a),cos(a));
   }
+
+  #ifdef ARM
+    // The turn in the vertical plane through the normal that brings a joint
+    // back inside the limit. It begins gently just before the joint arrives.
+    float clearance(vec3 normal, float limit, vec3 joint) {
+      float a = dot(normal, joint);
+      float excess = a - limit;
+      if (excess <= -.03) return 0.;
+      float give = excess >= .03 ? excess : (excess+.03)*(excess+.03)/.12;
+      return acos(clamp((a-give)/max(.0001,length(vec2(a,joint.y))),-1.,1.)) - atan(joint.y,a);
+    }
+
+    // Raise the arm about its shoulder, away from one neighbour, until the
+    // elbow, wrist, hand and light stick stay on this side of the halfway plane.
+    mat3 keepLane(mat3 turn, vec2 offset, vec3 base, vec3 elbow, vec3 wrist, vec3 hand,
+                  vec3 grip, vec3 tip, float handRadius, float weight) {
+      float spacing = length(offset);
+      if (spacing < .01 || weight <= 0.) return turn;
+      vec3 normal = vec3(offset.x, 0., offset.y) / spacing;
+      float limit = .5*spacing - .01 - dot(normal, base);
+      float angle = max(max(clearance(normal, limit-.0595, turn*elbow),
+                            clearance(normal, limit-.0468, turn*wrist)),
+                        max(clearance(normal, limit-handRadius, turn*hand),
+                            max(clearance(normal, limit-.03, turn*grip),
+                                clearance(normal, limit-.03, turn*tip))));
+      angle = min(angle, 1.3) * weight;
+      if (angle <= 0.) return turn;
+      vec3 up = vec3(0.,1.,0.);
+      mat3 basis = mat3(normal, up, cross(normal, up));
+      float c = cos(angle), d = sin(angle);
+      return basis * mat3(c,d,0., -d,c,0., 0.,0.,1.) * transpose(basis) * turn;
+    }
+  #endif
 
   void main() {
     float r = traits.x;
@@ -307,9 +353,9 @@ const pose = /* glsl */ `
       // Shoulder, elbow and wrist angles in front and side elevation.
       vec3 swing = vec3(-.17 + .15*sway - s*.16, .14 + .27*sway - .07*s,
                         .06 + sway*(.32 + .18*s) + .07*side*lean + accent*.32);
-      vec3 tilt = vec3(raised*.83-.21, -raised*.96 + .05*lean, -.20 - raised*.45 + .26*lean);
+      vec3 tilt = vec3(raised*.55-.12, -raised*.96 + .05*lean, -.20 - raised*.45 + .26*lean);
       float len = .46 + .136*s + .095*step(1.01,stick.w);
-      vec3 base = vec3(.215,-.441,.0);
+      vec3 base = vec3(.2,-.441,.0);
       // Fans on the wings can reach higher. Project each shoulder through
       // the viewer's eye to find the actual corner of the broadcast.
       vec3 pivot = base;
@@ -333,7 +379,8 @@ const pose = /* glsl */ `
       float fan = side*ripple*(1.-.25*calm)*clamp((seat.x-cameraPosition.x)*.55,-1.,1.);
       swing.yz -= vec2(.16,.33)*fan;
       #ifdef SECOND
-        swing = vec3(-.04,.06,0.);
+        // The free hand waits in front of the collar, turned towards the chin.
+        swing = vec3(-.04,.25,0.);
         tilt = vec3(-2.97,-.36,-.22);
         lamp = 0.;
         lightTint = vec3(0.);
@@ -345,9 +392,37 @@ const pose = /* glsl */ `
         gap = 1.-smoothstep(.09*s,.87+.09*s,handClap.y);
         if (applause>0.) gap = mix(gap,max(0.,1.09*abs(sin(seconds*(7.8+2.6*s)+r*6.283))-.09),applause);
         float reach = .0395 + (.13+.05*r)*gap;
-        float elbowX = base.x + .4*sin(.065);
-        swing = mix(swing,vec3(-.065,asin((elbowX-reach)/.4),.052-.19*gap),palms);
-        tilt = mix(tilt,vec3(-.72-.42*r-.08*gap,-.10,-.14-.11*s),palms);
+        float clapLean = -.58-.31*r-.065*gap;
+        // Both palms meet between the shoulders, so a close neighbour narrows
+        // both elbows and the open hands together. The whole row claps in the
+        // same pose, so neighbouring elbows lean forward side by side.
+        float elbowX = base.x;
+        float elbowZ = .4*sin(clapLean);
+        for (int i = 0; i < 2; i++) {
+          vec2 d = i == 0 ? beside.xy : beside.zw;
+          float spacing = length(d);
+          if (spacing < .01) continue;
+          float across = max(.3, abs(d.x)/spacing);
+          float forward = .5*d.y/spacing;
+          float room = .5*spacing - .01;
+          elbowX = min(elbowX, (room - .0595 - forward*elbowZ)/across);
+          reach = min(reach, max(.0395, (room - .0468 - forward*(elbowZ-.05))/across - .03));
+        }
+        float together = palms;
+        #ifdef SECOND
+          // The free hand rises past the shoulder within a row of tightly
+          // packed seats: narrow it first, then draw the elbow in and the
+          // forearm back as it passes, between the two heads in front.
+          together = smoothstep(0.,.4,palms);
+        #endif
+        swing = mix(swing,vec3(asin(clamp((base.x-elbowX)/.4,-1.,1.)),
+                               asin(clamp((elbowX-reach)/.4,-1.,1.)),.052-.19*gap),together);
+        tilt = mix(tilt,vec3(clapLean,-.10,-.14-.11*s),palms);
+        #ifdef SECOND
+          float rise = 4.*palms*(1.-palms);
+          swing.xy += vec2(.4,-.4)*rise;
+          tilt.y += .6*rise;
+        #endif
       }
       mat2 shoulder = rot(swing.x), elbow = rot(swing.y), wrist = rot(swing.z);
       mat2 bend = rot(tilt.x), fore = rot(tilt.y), pitch = rot(tilt.z);
@@ -405,6 +480,7 @@ const pose = /* glsl */ `
       // faces up for the middle seats and inward for the wings. Rotate the
       // entire arm about its shoulder before the tip crosses that plane.
       // Both opaque geometry and the light halo use the same rigid pose.
+      mat3 turn = mat3(1.);
       if (lamp > 0. && depth > 0. && edge < 1.85) {
         float k = smoothstep(-.34,.51,edge);
         float corner = sign(line) * screenHalfWidth;
@@ -430,12 +506,35 @@ const pose = /* glsl */ `
           float c = (height*target+span*extension)/radius2;
           float d = (height*extension-span*target)/radius2;
           mat3 basis = mat3(inward,tangent,cross(inward,tangent));
-          mat3 turn = basis * mat3(c,d,0., -d,c,0., 0.,0.,1.) * transpose(basis);
-          p = base + turn*(p-base);
-          v = turn*v;
-          n = turn*n;
+          turn = basis * mat3(c,d,0., -d,c,0., 0.,0.,1.) * transpose(basis);
         }
       }
+      // Keep the elbow, hand and stick out of the neighbours' space ahead,
+      // behind and then beside, so no arm passes through a head or another
+      // arm. The clap above has already made room for both hands. The free
+      // hand starts below the shoulder, where a lift would swing it towards
+      // the neighbour, so it keeps to its own path.
+      #ifndef SECOND
+      vec3 wristJoint = upper + lower;
+      // Neighbour offsets in the arm's mirrored frame, the outer side first.
+      vec2 armFrame = vec2(side, 1.);
+      vec4 besideArm = side > 0. ? beside : beside.zwxy;
+      vec4 aheadArm = side > 0. ? ahead : ahead.zwxy;
+      vec4 behindArm = side > 0. ? behind : behind.zwxy;
+      vec3 handJoint = wristJoint + v*mix(.12,.2,palms);
+      vec3 gripJoint = wristJoint + v*(.1-.18*lamp);
+      vec3 tipJoint = wristJoint + v*(.1+(.1+len)*lamp);
+      float handRadius = mix(.0468,.0383,palms);
+      turn = keepLane(turn, aheadArm.xy*armFrame, base, upper, wristJoint, handJoint, gripJoint, tipJoint, handRadius, 1.-palms);
+      turn = keepLane(turn, aheadArm.zw*armFrame, base, upper, wristJoint, handJoint, gripJoint, tipJoint, handRadius, 1.-palms);
+      turn = keepLane(turn, behindArm.xy*armFrame, base, upper, wristJoint, handJoint, gripJoint, tipJoint, handRadius, 1.-palms);
+      turn = keepLane(turn, behindArm.zw*armFrame, base, upper, wristJoint, handJoint, gripJoint, tipJoint, handRadius, 1.-palms);
+      turn = keepLane(turn, besideArm.xy*armFrame, base, upper, wristJoint, handJoint, gripJoint, tipJoint, handRadius, 1.-palms);
+      turn = keepLane(turn, besideArm.zw*armFrame, base, upper, wristJoint, handJoint, gripJoint, tipJoint, handRadius, 1.-palms);
+      #endif
+      p = base + turn*(p-base);
+      v = turn*v;
+      n = turn*n;
       #ifdef AUDIENCE_LIGHT
         // Centre the spark between the palms before the seat turns to face the stage.
         if (contact) p.x = 0.;
@@ -451,8 +550,11 @@ const pose = /* glsl */ `
           float lengthMask = smoothstep(.1,.30,-p.y);
           float fullness = smoothstep(.52,.89,s);
           float curl = sin(16.*a+4.*s) * .005 + sin(a*7.+r*4.)*.006;
-          p.xz *= 1. + curl*5. + .07*s + fullness*lengthMask*.59;
-          p.z += fullness*lengthMask*.084;
+          // Long hair falls behind the shoulders, not out over a neighbour.
+          float flare = fullness*lengthMask;
+          float k = 1. + curl*5. + .07*s;
+          p.xz *= vec2(k + .2*flare, k + .3*flare);
+          p.z += .05*flare;
           p.y += curl - lengthMask*(.025*sin(5.*a)+fullness*.201);
           p.x += (.019-.04*r)*smoothstep(-.19,0.,p.y);
         }
@@ -563,7 +665,10 @@ const shade = /* glsl */ `
         #endif
       } else if (surface<2.5) {
         float a = atan(localPoint.x,localPoint.z);
-        float strands = sin(a*69.+60.*localPoint.y+7.*seed);
+        // Fade the strands once they are finer than a pixel, so distant heads
+        // stay calm instead of shimmering as they move.
+        float phase = a*69.+60.*localPoint.y+7.*seed;
+        float strands = sin(phase)*(1.-smoothstep(.9,2.4,fwidth(phase)));
         spec = .85 + .14*strands;
         color += vec3(.057,.068,.131)*pow(beam,3.)*spec;
       } else {
@@ -654,6 +759,90 @@ const audienceLights = /* glsl */ `
   }
 `
 
+export type Spectator = {
+  row: number
+  x: number
+  y: number
+  z: number
+  scale: number
+  r: number
+  s: number
+  // The hand that holds the light stick: 1 on the spectator's right.
+  side: number
+  yaw: number
+  hue: number
+  brightness: number
+  // Offsets to the neighbours in this spectator's own turned and scaled
+  // frame: right and left in the row, then right and left ahead and behind.
+  lanes: number[]
+}
+
+// Seats and builds for the whole house, in a fixed order. Two arms raised into
+// the same narrow gap would cross, so one of the pair takes the other hand.
+export function audienceLayout() {
+  let state = 574829
+  const rand = () => (state = (Math.imul(1664525, state) + 1013904223) >>> 0) / 4294967296
+  const rows: Spectator[][] = []
+  for (let row = 0; row < 26; row++) {
+    const line: Spectator[] = []
+    rows.push(line)
+    for (let col = -36; col <= 36; col++) {
+      const x = (col + 0.5 * (row % 2)) * 0.606 + (rand() - 0.5) * 0.159
+      const stature = (rand() - 0.5) * 0.092
+      const z = 5.33 + row * 0.7 + (rand() - 0.5) * 0.19
+      // A shallow rake lets the spectator see between the heads in the next row.
+      const y = -1.13 + stature + (row - 13) * 0.025
+      const scale = 0.936 + 0.123 * rand()
+      const r = rand()
+      const s = rand()
+      const side = rand() > 0.62 ? -1 : 1
+      const yaw = -Math.atan2(x, z) * 0.84 + (rand() - 0.5) * 0.33
+      const hue = rand()
+      const brightness = 0.69 + rand() * 0.31
+      line.push({ row, x, y, z, scale, r, s, side, yaw, hue, brightness, lanes: [] })
+    }
+  }
+  for (const line of rows) {
+    for (let i = 0; i + 1 < line.length; i++) {
+      const [left, right] = [line[i], line[i + 1]]
+      if (left.side < 0 || right.side > 0 || right.x - left.x >= 0.55) continue
+      // Prefer a move that opens no new crossing, then the wider gap.
+      const before = line[i - 1]
+      const after = line[i + 2]
+      const crowdedBefore = !!before && before.side > 0
+      const crowdedAfter = !!after && after.side < 0
+      const roomBefore = before ? left.x - before.x : 9
+      const roomAfter = after ? after.x - right.x : 9
+      if (crowdedBefore === crowdedAfter ? roomBefore > roomAfter : !crowdedBefore) left.side = -1
+      else right.side = 1
+    }
+  }
+  const offset = (from: Spectator, to?: Spectator) => {
+    if (!to) return [0, 0]
+    const [dx, dz] = [to.x - from.x, to.z - from.z]
+    const [c, s] = [Math.cos(from.yaw), Math.sin(from.yaw)]
+    return [(c * dx + s * dz) / from.scale, (c * dz - s * dx) / from.scale]
+  }
+  for (const line of rows) {
+    for (const [i, seat] of line.entries()) {
+      const near = (other: Spectator) => Math.abs(other.x - seat.x) < 0.7
+      const toRight = (other: Spectator) => other.x >= seat.x
+      const toLeft = (other: Spectator) => other.x < seat.x
+      const ahead = rows[seat.row - 1]?.filter(near) ?? []
+      const behind = rows[seat.row + 1]?.filter(near) ?? []
+      seat.lanes = [
+        line[i + 1],
+        line[i - 1],
+        ahead.find(toRight),
+        ahead.filter(toLeft).pop(),
+        behind.find(toRight),
+        behind.filter(toLeft).pop(),
+      ].flatMap((other) => offset(seat, other))
+    }
+  }
+  return rows.flat()
+}
+
 export function createCrowd(house: ReturnType<typeof houseBeams>) {
   const root = new THREE.Group()
   const uniforms = {
@@ -679,27 +868,15 @@ export function createCrowd(house: ReturnType<typeof houseBeams>) {
     houseLights: { value: 0 },
     glare: { value: new THREE.Vector3() },
   }
-  let state = 574829
-  const rand = () => (state = (Math.imul(1664525, state) + 1013904223) >>> 0) / 4294967296
-  const positions: number[] = []
-  const traits: number[] = []
+  const layout = audienceLayout()
   const lights: number[] = []
   const heads: THREE.Vector3[] = []
   const seats: number[] = []
-  for (let row = 0; row < 26; row++) {
-    for (let col = -36; col <= 36; col++) {
-      const x = (col + 0.5 * (row % 2)) * 0.606 + (rand() - 0.5) * 0.159
-      const stature = (rand() - 0.5) * 0.092
-      const z = 5.33 + row * 0.7 + (rand() - 0.5) * 0.19
-      // A shallow rake lets the spectator see between the heads in the next row.
-      const y = -1.13 + stature + (row - 13) * 0.025
-      if (Math.abs(x) < 5.3 && z >= 10 && z < 21.4) seats.push(heads.length)
-      heads.push(new THREE.Vector3(x, y, z))
-      positions.push(x, y, z, 0.936 + 0.123 * rand())
-      traits.push(rand(), rand(), rand() > 0.62 ? -1 : 1, -Math.atan2(x, z) * 0.84 + (rand() - 0.5) * 0.33)
-      const tint = new THREE.Color(houseColor(rand())).convertLinearToSRGB()
-      lights.push(tint.r, tint.g, tint.b, 0.69 + rand() * 0.31)
-    }
+  for (const { x, y, z, hue, brightness } of layout) {
+    if (Math.abs(x) < 5.3 && z >= 10 && z < 21.4) seats.push(heads.length)
+    heads.push(new THREE.Vector3(x, y, z))
+    const tint = new THREE.Color(houseColor(hue)).convertLinearToSRGB()
+    lights.push(tint.r, tint.g, tint.b, brightness)
   }
   // Keep player seats near the stage and inside the audience camera's field of view.
   seats.sort((a, b) => {
@@ -709,23 +886,34 @@ export function createCrowd(house: ReturnType<typeof houseBeams>) {
   seats.length = 240
   // Share one compact buffer across the body, arm, and glow passes. Only
   // rebuild it after the camera moves or the room changes, never per beat.
-  const records = heads.map(
-    (_, i) =>
+  const records = layout.map(
+    (seat, i) =>
       new Float32Array([
-        ...positions.slice(i * 4, i * 4 + 4),
-        ...traits.slice(i * 4, i * 4 + 4),
+        seat.x,
+        seat.y,
+        seat.z,
+        seat.scale,
+        seat.r,
+        seat.s,
+        seat.side,
+        seat.yaw,
         ...lights.slice(i * 4, i * 4 + 4),
         -100,
         0,
+        ...seat.lanes,
       ]),
   )
-  const buffer = new THREE.InstancedInterleavedBuffer(new Float32Array(heads.length * 14), 14)
+  const stride = 26
+  const buffer = new THREE.InstancedInterleavedBuffer(new Float32Array(heads.length * stride), stride)
   buffer.setUsage(THREE.DynamicDrawUsage)
   const attributes = {
     seat: new THREE.InterleavedBufferAttribute(buffer, 4, 0),
     traits: new THREE.InterleavedBufferAttribute(buffer, 4, 4),
     stick: new THREE.InterleavedBufferAttribute(buffer, 4, 8),
     action: new THREE.InterleavedBufferAttribute(buffer, 2, 12),
+    beside: new THREE.InterleavedBufferAttribute(buffer, 4, 14),
+    ahead: new THREE.InterleavedBufferAttribute(buffer, 4, 18),
+    behind: new THREE.InterleavedBufferAttribute(buffer, 4, 22),
   }
   const passes: THREE.InstancedBufferGeometry[] = []
 
@@ -816,7 +1004,7 @@ export function createCrowd(house: ReturnType<typeof houseBeams>) {
       if (hiddenSeat >= 0 && heads[i].z > heads[hiddenSeat].z - 0.42) continue
       // Include the sweep of the arm and the glow beyond the tip.
       if (camera && frustum.planes.some((plane) => plane.distanceToPoint(heads[i]) < -radius)) continue
-      buffer.array.set(records[i], count * 14)
+      buffer.array.set(records[i], count * stride)
       count++
     }
     for (const geo of passes) geo.instanceCount = count

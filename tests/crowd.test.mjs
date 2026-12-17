@@ -1,0 +1,91 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { audienceLayout, createCrowd } from '../src/crowd.ts'
+import { houseBeams } from '../src/house-beams.ts'
+import { ShowLights } from '../src/cues.ts'
+
+const layout = audienceLayout()
+const rows = Map.groupBy(layout, (seat) => seat.row)
+
+// The offset from one seat to another, in the first seat's own turned and scaled frame.
+function local(from, to) {
+  const [dx, dz] = [to.x - from.x, to.z - from.z]
+  const [c, s] = [Math.cos(from.yaw), Math.sin(from.yaw)]
+  return [(c * dx + s * dz) / from.scale, (c * dz - s * dx) / from.scale]
+}
+
+test('Light-stick arms never face each other across a narrow gap in the same row', () => {
+  let narrow = 0
+  for (const line of rows.values()) {
+    for (let i = 0; i + 1 < line.length; i++) {
+      const [left, right] = [line[i], line[i + 1]]
+      assert.ok(right.x > left.x, 'each row runs from left to right')
+      if (right.x - left.x >= 0.55) continue
+      narrow++
+      assert.ok(
+        left.side < 0 || right.side > 0,
+        `seats ${left.x.toFixed(2)} and ${right.x.toFixed(2)} in row ${left.row}`,
+      )
+    }
+  }
+  // The rule only matters while the house still has tight pairs to separate.
+  assert.ok(narrow > 200, `${narrow} narrow pairs`)
+  const right = layout.filter((seat) => seat.side > 0).length / layout.length
+  assert.ok(right > 0.55 && right < 0.7, `${(right * 100).toFixed(0)}% hold the light in the right hand`)
+})
+
+test('Every arm knows where its nearest neighbours sit beside, ahead and behind', () => {
+  for (const [row, line] of rows) {
+    for (const [i, seat] of line.entries()) {
+      const near = (other) => Math.abs(other.x - seat.x) < 0.7
+      const ahead = rows.get(row - 1)?.filter(near) ?? []
+      const behind = rows.get(row + 1)?.filter(near) ?? []
+      const expected = [
+        line[i + 1],
+        line[i - 1],
+        ahead.find((other) => other.x >= seat.x),
+        ahead.findLast((other) => other.x < seat.x),
+        behind.find((other) => other.x >= seat.x),
+        behind.findLast((other) => other.x < seat.x),
+      ]
+      for (const [k, other] of expected.entries()) {
+        const offset = seat.lanes.slice(k * 2, k * 2 + 2)
+        if (!other) {
+          assert.deepEqual(offset, [0, 0])
+          continue
+        }
+        const [x, z] = local(seat, other)
+        assert.ok(Math.abs(offset[0] - x) < 1e-9 && Math.abs(offset[1] - z) < 1e-9)
+        // Each neighbour sits on the side its slot names, in the seat's own frame.
+        // Seats far out on the wings turn so far towards the stage that the
+        // rows ahead and behind fall to the side instead.
+        if (k < 2) assert.equal(Math.sign(x), k === 0 ? 1 : -1)
+        else if (Math.abs(seat.yaw) < 0.6) assert.equal(Math.sign(z), k < 4 ? -1 : 1)
+      }
+    }
+  }
+})
+
+test('The arm passes read each seat and its neighbours from one instance record', () => {
+  const crowd = createCrowd(houseBeams(new ShowLights()))
+  const [body, arm] = crowd.root.children
+  const { seat, traits, beside, ahead, behind } = arm.geometry.attributes
+  assert.equal(body.geometry.attributes.seat.data, beside.data)
+  assert.equal(beside.data.stride, 26)
+  assert.equal(arm.geometry.instanceCount, layout.length)
+  for (const i of [0, 700, layout.length - 1]) {
+    const expected = layout[i]
+    assert.ok(Math.abs(seat.getX(i) - expected.x) < 1e-6 && Math.abs(seat.getZ(i) - expected.z) < 1e-6)
+    assert.equal(traits.getZ(i), expected.side)
+    const lanes = [beside, ahead, behind].flatMap((attribute) => [
+      attribute.getX(i),
+      attribute.getY(i),
+      attribute.getZ(i),
+      attribute.getW(i),
+    ])
+    lanes.forEach((value, k) => assert.ok(Math.abs(value - expected.lanes[k]) < 1e-6))
+  }
+  // Only the arm passes avoid neighbours. The body pass draws without the offsets.
+  assert.match(arm.material.vertexShader, /attribute vec4 beside;/)
+  assert.ok(arm.material.defines.ARM && !body.material.defines.ARM)
+})
