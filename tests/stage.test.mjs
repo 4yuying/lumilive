@@ -104,6 +104,55 @@ test('the penlight wave waits for play and changes entry, chapter and replay wit
   assert.equal(lights.palette.color, stickColors.藍紫)
 })
 
+test('sliding changes every row immediately, cancels back to the running wave and commits only on release', () => {
+  const lights = new ShowLights()
+  const { palette } = lights
+  const player = { song: { show: 'studio', sticks: stickColors.薄荷綠 }, selection: 1, lightingTime: 3 }
+  const step = () => lights.update(player, 0, 0.1, true, settings)
+  step()
+  const mint = lights.sticks.clone()
+  const before = lights.waveProgress.value
+  palette.choose(stickColors.月白)
+  const published = []
+  palette.onChange = (color, preview) => { if (!preview) published.push(color) }
+  palette.previewAll(stickColors.櫻花粉)
+  step()
+  assert.equal(palette.color, stickColors.櫻花粉)
+  assert.deepEqual(lights.sticks.toArray(), [1, 121 / 255, 173 / 255, 1])
+  assert.equal(lights.waveProgress.value, 1)
+  palette.finishPreview(false)
+  assert.ok(lights.sticks.equals(mint))
+  assert.equal(palette.color, stickColors.月白)
+  assert.ok(lights.waveProgress.value > before && lights.waveProgress.value < 1)
+  assert.deepEqual(published, [])
+
+  palette.previewAll(stickColors.冰藍)
+  palette.previewAll(stickColors.琥珀黃)
+  palette.finishPreview(true)
+  step()
+  assert.deepEqual(published, [stickColors.琥珀黃])
+  const amber = lights.sticks.clone()
+  assert.deepEqual(amber.toArray(), [1, 200 / 255, 103 / 255, 1])
+  assert.equal(lights.waveProgress.value, 1)
+  palette.choose(stickColors.月白)
+  assert.ok(lights.sticks.equals(amber))
+  palette.choose()
+  assert.equal(palette.color, stickColors.琥珀黃)
+  player.selection++
+  step()
+  assert.equal(palette.manual, undefined)
+  assert.ok(lights.previousSticks.equals(amber))
+  assert.ok(lights.sticks.equals(mint))
+  assert.ok(lights.waveProgress.value < 1)
+
+  palette.previewAll(stickColors.月白)
+  player.chapter = { start: 30 }
+  step()
+  palette.finishPreview(true)
+  assert.equal(palette.manual, undefined, 'a late release cannot overwrite a new chapter')
+  assert.equal(palette.color, stickColors.薄荷綠)
+})
+
 test('manual colour expires at a real cue, not a frame of the fade or an identical light sample', () => {
   const lights = new ShowLights()
   const player = { song: { show: 'red' }, chapter: chapterAt(weekendTenId, 0), lightingTime: 0 }
@@ -119,11 +168,13 @@ test('manual colour expires at a real cue, not a frame of the fade or an identic
   const wash = (r) => detectedWash({ r, g: 1, b: 0.2, strength: 1 })
   step({ screenLight: wash(0.1) })
   assert.equal(lights.palette.manual, undefined)
-  lights.palette.choose(stickColors.薄荷綠)
+  lights.palette.choose(stickColors.薄荷綠, 'all')
   step({ screenLight: wash(0.1) })
   assert.equal(lights.palette.manual, stickColors.薄荷綠)
+  assert.equal(lights.sticks.w, 1)
   step({ screenLight: wash(0.9) })
   assert.equal(lights.palette.manual, undefined)
+  assert.equal(lights.sticks.w, 0)
   assert.ok(Object.values(stickColors).includes(lights.palette.color))
 })
 

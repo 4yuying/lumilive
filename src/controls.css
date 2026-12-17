@@ -658,6 +658,28 @@ footer {
   background: currentColor;
   box-shadow: 0 0 0 2px #161532;
 }
+/* Keep the slider on the pressed button so the player never has to move. */
+#stick-color.holding .bubble i {
+  width: 48%;
+  background: var(--stick);
+  box-shadow: 0 0 12px var(--stick);
+}
+#stick-color.holding .bubble i::before,
+#stick-color.holding .bubble i::after {
+  content: '';
+  position: absolute;
+  width: 6px;
+  height: 6px;
+  border: solid white;
+  border-width: 0 2px 2px 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  transform: translateX(-13px) rotate(135deg);
+}
+#stick-color.holding .bubble i::after {
+  transform: translateX(13px) rotate(-45deg);
+}
 #cheers #stick-color[aria-expanded='true'],
 #cheers button:is(:active, .flash, .holding) {
   color: white;

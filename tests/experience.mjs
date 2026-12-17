@@ -187,36 +187,55 @@ async function penlightColors() {
   await a.waitForFunction(() => !document.querySelector('#panel').getAnimations().length)
   assert.equal(await a.locator('#rhythm').count(), 0)
   assert.equal(await a.locator('#stick-picker input').count(), 7)
+  assert.equal(await a.locator('#stick-picker :checked').count(), 0, 'a personal colour is not a crowd selection')
+  await a.tap('#stick-picker input[value="#ffffff"]')
+  assert.deepEqual(await a.evaluate(() => window.studioView.lights.sticks.toArray()), [1, 1, 1, 1])
   await a.tap('#stick-picker input[value="#73f7ce"]')
   await remote('#73f7ce')
   await a.waitForFunction(() => window.studioView.penlight.renderedColor === '#73f7ce')
   assert.equal(await a.getAttribute('#playback', 'data-state'), 'playing')
   await colorButton.tap()
 
-  // Keep a single real touch down across the button and multiple swatches.
+  // Slide relative to the held button without reaching for a swatch.
   const touch = await a.context().newCDPSession(a)
   async function center(page, selector) {
     const { x, y, width, height } = await page.locator(selector).boundingBox()
     return { x: x + width / 2, y: y + height / 2 }
   }
-  async function finger(type, selector) {
-    const touchPoints = selector ? [await center(a, selector)] : []
+  const origin = await center(a, '#stick-color')
+  async function finger(type, dx) {
+    const touchPoints = dx === undefined ? [] : [{ x: origin.x + dx, y: origin.y }]
     await touch.send('Input.dispatchTouchEvent', { type, touchPoints })
   }
-  const amber = '#stick-picker input[value="#ffc867"]'
+  const liveColor = (page, color) => page.waitForFunction((color) => {
+    const { lights, crowd, penlight } = window.studioView
+    const floor = crowd.root.children[0].material.uniforms.sticks.value
+    const rgb = parseInt(color.slice(1), 16)
+    return document.body.style.getPropertyValue('--stick') === color &&
+      penlight.renderedColor === color && lights.waveProgress.value === 1 &&
+      lights.sticks.equals(floor) && floor.w === 1 &&
+      floor.x === (rgb >> 16) / 255 && floor.y === ((rgb >> 8) & 255) / 255 && floor.z === (rgb & 255) / 255
+  }, color)
   const blue = '#stick-picker input[value="#66dbff"]'
+  const screen = await a.locator('#ytstage').boundingBox()
   for (const cancel of [true, false]) {
-    await finger('touchStart', '#stick-color')
-    await a.waitForSelector('#panel.dock-menu #stick-picker')
-    await finger('touchMove', amber)
-    await a.waitForSelector(amber + '.preview')
-    await finger('touchMove', cancel ? '#stick-color' : blue)
-    await a.waitForSelector(amber + '.preview', { state: 'detached' })
-    if (!cancel) await a.waitForSelector(blue + '.preview')
-    assert.equal(await a.evaluate(() => window.studioView.palette.manual), '#73f7ce')
+    await finger('touchStart', 0)
+    await a.waitForSelector('#stick-color.holding')
+    assert.ok(await a.isHidden('#panel'))
+    await finger('touchMove', 16)
+    await liveColor(a, '#ffc867')
+    assert.deepEqual(await a.locator('#ytstage').boundingBox(), screen)
+    await validate(a, 'held color button')
+    await finger('touchMove', 0)
+    await liveColor(a, '#73f7ce')
+    await finger('touchMove', 44)
+    await liveColor(a, '#66dbff')
     await remote('#73f7ce')
-    await finger('touchEnd')
-    await remote(cancel ? '#73f7ce' : '#66dbff')
+    await finger(cancel ? 'touchCancel' : 'touchEnd')
+    const kept = cancel ? '#73f7ce' : '#66dbff'
+    await liveColor(a, kept)
+    await remote(kept)
+    assert.equal(await a.locator('#stick-color.holding').count(), 0)
     assert.ok(await a.isHidden('#panel'), 'releasing the gesture must not reopen the picker')
     assert.equal(await colorButton.getAttribute('aria-expanded'), 'false')
   }
@@ -244,24 +263,30 @@ async function penlightColors() {
   assert.equal(await a.evaluate(() => window.studioView.lights.waveProgress.value), 1)
 
   // A captured mouse can also deliver a click to the trigger after pointerup.
-  await b.hover('#stick-color')
+  await b.click('#stick-color')
+  await b.click(blue)
+  await b.click('#stick-color')
+  const button = await center(b, '#stick-color')
+  await b.mouse.move(button.x, button.y)
   await b.mouse.down()
-  await b.waitForSelector(amber)
-  const { x, y } = await center(b, amber)
-  await b.mouse.move(x, y)
-  await b.waitForSelector(amber + '.preview')
+  await b.waitForSelector('#stick-color.holding')
+  await b.mouse.move(button.x - 30, button.y, { steps: 5 })
+  await liveColor(b, '#ffc867')
+  await validate(b, 'desktop held color button')
   await b.mouse.up()
   assert.equal(await b.evaluate(() => window.studioView.palette.manual), '#ffc867')
   assert.ok(await b.isHidden('#panel'))
 
   // A stationary hold repeats Wave. Moving up turns that hold into a
   // color gesture, which Escape cancels even before the mouse is released.
-  await b.hover('[data-kind=wave]')
+  const wave = await center(b, '[data-kind=wave]')
+  await b.mouse.move(wave.x, wave.y)
   await b.mouse.down()
   await b.waitForSelector('[data-kind=wave].holding')
   assert.ok(await b.isHidden('#panel'))
-  await b.mouse.move(x, y)
-  await b.waitForSelector(amber + '.preview')
+  await b.mouse.move(wave.x, wave.y - 58)
+  await b.waitForSelector('#stick-color.holding')
+  await liveColor(b, '#b696ff')
   await b.keyboard.press('Escape')
   await b.mouse.up()
   assert.ok(await b.isHidden('#panel'))
@@ -463,8 +488,8 @@ async function beatIdle() {
 async function landscapePlayer() {
   const page = await visit(926, 428, true, '')
   assert.match(await page.getAttribute('meta[name="viewport"]', 'content'), /\bviewport-fit=cover\b/)
-  // Reproduce the mobile embed's own padding in a separate origin. The
-  // iframe can be perfectly centred while the image inside is cut off.
+  // Mobile YouTube loads its safe-area padding separately from the video.
+  // The controls stay fixed to the viewport even when the picture moves.
   let loads = 0
   await page.route('https://www.youtube.com/embed/**', (route) => {
     loads++
@@ -472,14 +497,19 @@ async function landscapePlayer() {
       contentType: 'text/html',
       body: `<!doctype html><style>
         html { overflow: hidden }
-        body { position: absolute; margin: 0; padding: 0 47px 21px; overflow: hidden }
-        body, #player { width: 100%; height: 100% }
-      </style><div id="player"></div>`,
+        body { position: absolute; margin: 0; overflow: hidden }
+        body, #player, #picture { width: 100%; height: 100% }
+        #controls { position: fixed; inset: 0; display: grid; place-items: center }
+      </style><div id="player"><div id="picture"></div></div><div id="controls"><button>Play</button></div>`,
     })
   })
   await page.reload()
   const frame = await (await page.locator('#ytstage').elementHandle()).contentFrame()
-  const video = frame.locator('#player')
+  const video = frame.locator('#picture')
+  const padding = (size) => frame.evaluate((px) => {
+    document.body.style.padding = '0 ' + px + 'px 21px'
+    return ['#picture', '#controls'].map((selector) => document.querySelector(selector).getBoundingClientRect().left)
+  }, size)
   const setInset = (size) => page.evaluate((value) => {
     const style = document.documentElement.style
     style.setProperty('--safe-left', value + 'px')
@@ -487,16 +517,32 @@ async function landscapePlayer() {
     style.setProperty('--safe-bottom', '21px')
   }, size)
   await setInset(47)
-  assert.equal(await video.evaluate((el) => el.getBoundingClientRect().left), 47)
   const history = await page.evaluate(() => window.history.length)
   await mockPlayer(page, 30)
   await page.tap('#playback')
   async function checkVideo() {
-    await frame.waitForFunction(() => document.querySelector('#player').getBoundingClientRect().left === 0)
-    assert.deepEqual(await video.boundingBox(), await page.locator('#ytstage').boundingBox())
+    await frame.waitForFunction(
+      () => document.querySelector('#picture').getBoundingClientRect().left === 0,
+      undefined,
+      { timeout: 4000 },
+    )
+    const screen = await page.locator('#ytstage').boundingBox()
+    assert.deepEqual(await video.boundingBox(), screen)
+    assert.deepEqual(await frame.locator('#controls').boundingBox(), screen)
+    assert.equal(await page.locator('#ytstage').evaluate((el) => el.style.width), '')
   }
+  // Let the first alignment finish *before* the mobile styles arrive.
+  // Neither the top-level safe area nor the iframe dimensions change here.
+  await page.waitForTimeout(750)
+  assert.deepEqual(await padding(47), [47, 0])
+  await checkVideo()
+  await page.tap('#playback')
+  await frame.evaluate(() => window.scrollTo(0, 0))
+  await checkVideo()
+  assert.equal(await page.getAttribute('#playback', 'data-state'), 'paused')
+  await page.tap('#playback')
   async function check(width, height, inset) {
-    await frame.evaluate((px) => { document.body.style.padding = '0 ' + px + 'px 21px' }, inset)
+    await padding(inset)
     await setInset(inset)
     await page.setViewportSize({ width, height })
     await page.waitForFunction(() => {
@@ -522,6 +568,7 @@ async function landscapePlayer() {
   await checkVideo()
   assert.deepEqual(await video.boundingBox(), full)
   assert.equal(loads, 1)
+  assert.deepEqual(await page.evaluate(() => window.mockPlayer.seeks), [])
   assert.equal(await page.evaluate(() => window.history.length), history)
   assert.equal(await page.getAttribute('#playback', 'data-state'), 'playing')
   await page.close()

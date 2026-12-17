@@ -166,12 +166,12 @@ const translations = new Map<string, [string, string, string]>(
     應援色波浪: ['推し色ウェーブ', 'Penlight color wave', '응원봉 색상 웨이브'],
     我的螢光棒: ['自分のペンライト', 'My penlight', '내 응원봉'],
     跟隨全場: ['会場に合わせる', 'Match crowd', '관객석과 맞추기'],
-    '長按「換色」，滑到喜歡的顏色再放開。': [
-      '「色替え」を長押しして、好きな色まで指を滑らせて離します。',
-      'Hold Color, slide to a color, then release.',
-      '색상 버튼을 길게 누르고 원하는 색으로 밀어 손을 떼세요.',
+    '長按「換色」左右滑，全場一起換色。': [
+      '「色替え」を長押しして左右にスライドすると、会場全体の色が変わります。',
+      'Hold Color and slide left or right to change all penlights.',
+      '색상 버튼을 길게 누른 채 좌우로 밀면 공연장 전체의 응원봉 색이 바뀌어요.',
     ],
-    滑到顏色後放開: ['色に合わせて離す', 'Slide to a color', '원하는 색에서 떼기'],
+    自動換色: ['自動で色替え', 'Auto color', '자동 색상 변경'],
     '手選顏色會保留到下次自動換色。': [
       '選んだ色は次の自動切り替えまで続きます。',
       'Your color lasts until the next automatic change.',

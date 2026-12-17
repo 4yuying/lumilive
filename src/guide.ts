@@ -134,7 +134,7 @@ export class Guide {
     // A status region reads out every change, so only real changes are written.
     const count = this.step + 1 + ' / ' + steps.length
     const colorTip = step.target === '#cheers' && !this.venue.classList.contains('flat')
-    const text = colorTip ? t('長按「換色」，滑到喜歡的顏色再放開。') + ' ' + t(step.text) : t(step.text)
+    const text = colorTip ? t('長按「換色」左右滑，全場一起換色。') + ' ' + t(step.text) : t(step.text)
     const label = node.firstElementChild!
     const line = node.lastElementChild!
     if (label.textContent !== count) label.textContent = count

@@ -229,6 +229,7 @@ export class StagePlayer {
   private ready = false
   private frameWidth = 0
   private frameInset = 0
+  private alignmentChecks: number[] = []
   private generation = 0
   private errorCode?: number
   private resume = false
@@ -278,6 +279,7 @@ export class StagePlayer {
   }
 
   private embed(start = this.song.start) {
+    this.clearAlignmentChecks()
     this.frameWidth = 0
     this.captionsDismissed = false
     this.start = start
@@ -316,6 +318,7 @@ export class StagePlayer {
     if (this.state === 'ended' && (state === 'buffering' || state === 'playing')) this.selection++
     if (state === 'paused' && this.state === 'buffering' && this.presetStart) this.presetStart = 'cued'
     this.state = state
+    if (state === 'playing' || state === 'paused') this.settleAlignment()
     if (state === 'playing') {
       this.played = true
       this.presetStart = undefined
@@ -354,11 +357,33 @@ export class StagePlayer {
     // A large increase in width (e.g. closing a menu) can clamp the
     // frame's scroll position. Small camera steps keep it intact.
     const align = inset > 0 && (inset !== this.frameInset || width - this.frameWidth >= inset)
+    if (!inset && this.frameInset) this.clearAlignmentChecks()
     this.frameInset = inset
     if (!this.ready || !width || !height) return
     this.player?.setSize?.(width, height)
     this.frameWidth = width
-    if (align) this.alignPlayer(width, inset)
+    if (align) {
+      this.alignPlayer(width, inset)
+      this.settleAlignment()
+    }
+  }
+
+  private clearAlignmentChecks() {
+    for (const timer of this.alignmentChecks) clearTimeout(timer)
+    this.alignmentChecks = []
+  }
+
+  // YouTube's mobile stylesheet can add side padding after onReady, or
+  // restore it as controls appear. That shifts only the video. Neither
+  // the iframe nor its fixed controls resize, so ResizeObserver won't fire.
+  private settleAlignment() {
+    this.clearAlignmentChecks()
+    if (!this.ready || !this.frameInset) return
+    // The child is cross-origin. Revisit its anchor briefly while it
+    // settles, using the current size even if the camera has moved.
+    this.alignmentChecks = [120, 600, 1500, 3200].map((delay) =>
+      window.setTimeout(() => this.alignPlayer(this.frameWidth, this.frameInset), delay),
+    )
   }
 
   // With viewport-fit=cover, iOS also gives the centred YouTube document
@@ -366,17 +391,17 @@ export class StagePlayer {
   // so the browser scrolls past its padding without cropping the video.
   private alignPlayer(width: number, inset: number) {
     const frame = this.host.querySelector('iframe')
-    if (!frame?.contentWindow) return
-    const webkit = CSS.supports('-webkit-hyphens: none')
-    const { style } = this.host
-    const zoom = style.zoom
+    if (!frame?.contentWindow || !width || !inset) return
+    const webkit = CSS.supports('-webkit-touch-callout: none') || CSS.supports('-webkit-hyphens: none')
+    const { style } = frame
+    const originalWidth = style.width
     const measure = (size: number) => {
-      style.zoom = String(size / width)
+      style.width = size + 'px'
       void frame.offsetWidth
     }
     try {
       // WebKit skips horizontal anchor scrolling if 32px are already
-      // visible. Resolve the anchor at one 16:9 unit, then restore layout
+      // visible. Resolve the anchor at a narrow width, then restore layout
       // in steps smaller than the trailing padding, all before paint.
       if (webkit) measure(16)
       frame.contentWindow.location.replace(frame.src + '#player')
@@ -387,7 +412,7 @@ export class StagePlayer {
       // A browser that disallows frame navigation can still play inline.
       if (!(error instanceof DOMException && error.name === 'SecurityError')) throw error
     } finally {
-      style.zoom = zoom
+      if (webkit) style.width = originalWidth
     }
   }
 

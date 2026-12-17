@@ -51,16 +51,58 @@ export class PenlightPalette {
   private zones?: Vector4[]
   private automatic = stickColors.藍紫
   private pending = false
-  manual?: string
-  onChange?: (color: string) => void
+  private wave = 1
+  private personal?: string
+  private audience?: string
+  private preview?: string
+  onChange?: (color: string, preview: boolean) => void
+
+  get manual() {
+    return this.preview ?? this.personal ?? this.audience
+  }
 
   get color() {
     return this.manual ?? this.automatic
   }
 
-  choose(color?: string) {
-    this.manual = color
-    this.onChange?.(this.color)
+  selected(scope: 'personal' | 'all') {
+    return scope === 'all' ? this.audience : this.personal
+  }
+
+  choose(color?: string, scope: 'personal' | 'all' = 'personal') {
+    if (scope === 'all') this.audience = color
+    this.personal = scope === 'personal' ? color : undefined
+    this.preview = undefined
+    this.showColor(false)
+  }
+
+  previewAll(color: string) {
+    this.preview = color
+    this.showColor(true)
+  }
+
+  finishPreview(commit: boolean) {
+    // An automatic cue may have taken over while the pointer was down.
+    if (!this.preview) return
+    if (commit) return this.choose(this.preview, 'all')
+    this.preview = undefined
+    this.showColor(true)
+  }
+
+  private showColor(preview: boolean) {
+    const override = this.preview ?? this.audience
+    const color = override ?? this.fixed
+    const rgb = parseInt(color?.slice(1) ?? '0', 16)
+    this.target.set(
+      (rgb >> 16) / 255,
+      ((rgb >> 8) & 255) / 255,
+      (rgb & 255) / 255,
+      !color ? 0 : !override && color === stickColors.藍紫 ? 2 : 1,
+    )
+    // The automatic wave keeps its clock while the whole room previews
+    // one colour. Cancelling can resume it at the right row.
+    this.progress.value = override ? 1 : this.wave
+    this.onChange?.(this.color, preview)
   }
 
   update(
@@ -81,15 +123,8 @@ export class PenlightPalette {
       this.chapter = chapter
       this.fixed = song.sticks
       this.previous.copy(this.target)
-      const rgb = parseInt(song.sticks?.slice(1) ?? '0', 16)
-      this.target.set(
-        (rgb >> 16) / 255,
-        ((rgb >> 8) & 255) / 255,
-        (rgb & 255) / 255,
-        !song.sticks ? 0 : song.sticks === stickColors.藍紫 ? 2 : 1,
-      )
       this.pending = entry && !playing
-      this.progress.value = animate ? 0 : 1
+      this.wave = animate ? 0 : 1
     }
     // Compare destinations, never the per-frame fades or the identity of
     // a sampled wash. A fixed song colour is independent of rig changes.
@@ -99,15 +134,16 @@ export class PenlightPalette {
       zones?.some((zone, i) => !zone.equals(this.zones![i]))
     if (change || (!this.fixed && washChanged) || (this.pending && playing)) {
       const color = this.fixed ?? personalTint(grade, !!sensed)
-      if (!this.grade || this.manual || this.automatic !== color) {
+      if (change || this.manual || this.automatic !== color) {
         this.automatic = color
-        this.choose()
+        this.choose(undefined, 'all')
       }
     }
     this.grade = grade
     this.zones = zones
     if (playing) this.pending = false
-    if (!animate) this.progress.value = 1
-    else if (!this.pending && !applauding) this.progress.value = Math.min(1, this.progress.value + dt / 2.4)
+    if (!animate) this.wave = 1
+    else if (!this.pending && !applauding) this.wave = Math.min(1, this.wave + dt / 2.4)
+    if (!this.preview && !this.audience) this.progress.value = this.wave
   }
 }

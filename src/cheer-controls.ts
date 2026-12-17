@@ -3,8 +3,8 @@ import type { Cheer } from './room'
 import type { Rhythm } from './rhythm'
 
 interface ColorSlide {
-  preview(event: PointerEvent): void
-  finish(release?: PointerEvent): void
+  step(count: number): void
+  finish(commit: boolean): void
 }
 
 // A tap uses the native click so dragging off the button can cancel it.
@@ -25,6 +25,25 @@ export function cheerControls(
   let timer = 0
   let suppress: HTMLButtonElement | null = null
   let slide: ColorSlide | undefined
+  let originX = 0
+  let originY = 0
+  let horizontal: boolean | undefined
+
+  function moveSlide(event: PointerEvent) {
+    if (!slide) return
+    // Lock to the first deliberate direction. Keep the unused distance so
+    // a fast swipe and many small pointer events travel the same steps.
+    const dx = event.clientX - originX
+    const dy = originY - event.clientY
+    const step = 14
+    if (Math.max(Math.abs(dx), Math.abs(dy)) < step) return
+    horizontal ??= Math.abs(dx) >= Math.abs(dy)
+    const count = Math.trunc((horizontal ? dx : dy) / step)
+    if (!count) return
+    if (horizontal) originX += count * step
+    else originY -= count * step
+    slide.step(count)
+  }
 
   function stop(event?: Event) {
     clearTimeout(timer)
@@ -32,7 +51,9 @@ export function cheerControls(
     held = null
     pointer = undefined
     key = ''
-    slide?.finish(event instanceof PointerEvent && event.type === 'pointerup' ? event : undefined)
+    const commit = event instanceof PointerEvent && event.type === 'pointerup'
+    if (commit) moveSlide(event)
+    slide?.finish(commit)
     slide = undefined
   }
 
@@ -42,7 +63,6 @@ export function cheerControls(
     held.classList.remove('holding')
     suppress = held
     slide = openColors()
-    return slide
   }
 
   function repeat() {
@@ -84,6 +104,9 @@ export function cheerControls(
       if (!button) return
       held = button
       pointer = event.pointerId
+      originX = event.clientX
+      originY = event.clientY
+      horizontal = undefined
       button.setPointerCapture(pointer)
       timer = button.id === 'stick-color' ? window.setTimeout(startSlide, 260) : window.setTimeout(repeat, 330)
     },
@@ -93,7 +116,7 @@ export function cheerControls(
     'pointermove',
     (event) => {
       if (!held || pointer !== event.pointerId) return
-      if (slide) return slide.preview(event)
+      if (slide) return moveSlide(event)
       const rect = held.getBoundingClientRect()
       // A stationary wave still repeats. Sliding up from a held wave
       // switches to the same picker without starting another cheer.
@@ -101,7 +124,8 @@ export function cheerControls(
         openColors && event.clientY < rect.top - 8 &&
         (held.id === 'stick-color' || held.matches('[data-kind=wave].holding'))
       ) {
-        startSlide()?.preview(event)
+        startSlide()
+        moveSlide(event)
         return
       }
       if (
