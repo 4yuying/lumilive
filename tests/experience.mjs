@@ -462,6 +462,9 @@ async function beatIdle() {
 }
 async function quietPhone() {
   const page = await visit(390, 844, true, '')
+  // The mock can't see the embedded player's own safe-area padding.
+  // Keep the notch outside the viewport, even when the stage is centred.
+  assert.match(await page.getAttribute('meta[name="viewport"]', 'content'), /\bviewport-fit=contain\b/)
   assert.match(await page.getAttribute('#ytstage', 'src'), /embed\/88dUBcRyO8w/)
   await page.tap('#login')
   assert.equal(await page.locator('.swatches input').count(), 7)
@@ -489,13 +492,16 @@ async function quietPhone() {
   assert.equal(await page.isVisible('#show'), false)
   await checkCrowdSignals(page, true)
   await page.waitForSelector('#penlight:visible')
-  await page.setViewportSize({ width: 844, height: 390 })
-  await page.waitForFunction(() => {
-    const box = document.querySelector('#ytstage').getBoundingClientRect()
-    return box.width >= 356 && Math.abs(box.left + box.right - innerWidth) <= 1
-  })
-  assert.ok(await frame.evaluate((el) => el.isConnected))
-  await validate(page, 'landscape phone after waking')
+  // A 926px landscape screen with 47px on each side leaves 832px.
+  for (const [width, height] of [[926, 428], [832, 428], [832, 407], [844, 390]]) {
+    await page.setViewportSize({ width, height })
+    await page.waitForFunction(() => {
+      const box = document.querySelector('#ytstage').getBoundingClientRect()
+      return box.width >= 356 && Math.abs(box.left + box.right - innerWidth) <= 1
+    })
+    assert.ok(await frame.evaluate((el) => el.isConnected))
+    await validate(page, 'landscape phone after waking ' + width + 'x' + height)
+  }
   for (const height of [350, 304, 290, 390]) {
     await page.setViewportSize({ width: 844, height })
     await page.evaluate(() => {
