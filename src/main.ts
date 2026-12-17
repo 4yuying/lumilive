@@ -150,7 +150,7 @@ const preshow = new Preshow()
 function updateArtist() {
   const failed = player.state === 'error'
   const at = failed ? Math.floor(player.position) : player.track.start
-  const label = failed || (player.song.linked && !player.song.duration) ? 'YouTube' : '音ノ乃のの'
+  const label = 'YouTube'
   artist.href = watch(player.song, at)
   artist.firstChild!.nodeValue = label + (failed && at ? ' ' + timestamp(at) : '') + ' '
   artist.title = t('在 YouTube 觀看官方演出')
@@ -351,7 +351,7 @@ function updatePresence() {
 }
 function applyLanguage() {
   document.documentElement.lang = locale()
-  document.title = t('LumiLive · 音ノ乃のの 應援場')
+  document.title = t('LumiLive · 虛擬演唱會場館')
   el('#arena').ariaLabel = t('可拖曳變換視角的 3D 演唱會觀眾席')
   el('#settings').title = el('#settings').ariaLabel = t('設定')
   el('#expand').title = el('#expand').ariaLabel = document.fullscreenElement ? t('退出全螢幕') : t('全螢幕')
@@ -673,7 +673,7 @@ function preferences() {
         `<option lang="${code}" value="${code}" ${locale() === code ? 'selected' : ''}>${name}</option>`,
     )
     .join('')
-  const channel = `<a href="${watch(player.song)}" target="_blank" rel="noopener">${player.song.linked ? 'YouTube' : t('音ノ乃のの的 YouTube 頻道')}</a>`
+  const channel = `<a href="${watch(player.song)}" target="_blank" rel="noopener">YouTube</a>`
   // Named groups, most-used first, so a newcomer can scan for what they need.
   const group = (title: string) => `<h3 class="group">${t(title)}</h3>`
   contents.innerHTML = `
@@ -727,7 +727,7 @@ function preferences() {
     </ul>
     <p class="fine">${t('長按揮棒或拍手可以連續應援。')}</p>
     <button id="replay-guide" class="secondary">${t('重看新手導覽')}</button>
-    <p class="fine">${t('LumiLive 是非官方粉絲應援場。影音由 {0} 提供。', channel)}</p>
+    <p class="fine">${t('LumiLive 是虛擬演唱會場館。影音由 {0} 提供。', channel)}</p>
     <p><a href="/privacy.html#${locale()}" target="_blank" rel="noopener">${t('隱私權政策')}</a> · <a href="https://www.youtube.com/t/terms" target="_blank" rel="noopener">${t('YouTube 服務條款')}</a></p>`
   const language = el<HTMLSelectElement>('#language')
   el('#replay-guide').onclick = () => {

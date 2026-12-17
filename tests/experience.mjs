@@ -304,7 +304,7 @@ async function preshowNotices() {
   assert.equal(await note.evaluate((node) => node.getAnimations({ subtree: true }).length), 0)
   await clockSpeed(page, 8)
   await page.locator('#preshow span').filter({ hasText: '友善' }).waitFor()
-  await page.locator('#preshow span').filter({ hasText: '非官方' }).waitFor()
+  await page.locator('#preshow span').filter({ hasText: '虛擬演唱會場館' }).waitFor()
   await page.click('#skip-preshow')
   assert.ok(await note.isHidden())
   await page.reload({ waitUntil: 'domcontentloaded' })

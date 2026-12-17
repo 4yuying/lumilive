@@ -1,6 +1,6 @@
 # LumiLive
 
-音ノ乃のの的非官方粉絲應援場。坐進 Three.js 打造的觀眾席，透過 YouTube 官方播放器看演出，和同場觀眾一起揮螢光棒。
+LumiLive 是公開的虛擬演唱會場館。坐進 Three.js 打造的觀眾席，透過 YouTube 官方播放器看演出，和同場觀眾一起揮螢光棒。
 
 [進入 LumiLive](https://lumilive-concert.vercel.app/) · [試看直式歌回](https://lumilive-concert.vercel.app/#N6iEdW5cpzk?t=0) · [查看 34 種螢幕尺寸](docs/screen-sizes.md) · [設定 YouTube 聊天室](GOOGLE_CHAT.md)
 

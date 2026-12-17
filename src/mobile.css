@@ -793,6 +793,26 @@
     gap: 0;
   }
 }
+/* Keep the view buttons next to the wordmark and give both lower
+   groups the same edges, including phones with landscape safe areas. */
+@container venue (600px <= width < 910px) and (340px <= height < 540px) {
+  #venue:not(.portrait) {
+    .views {
+      left: 138px;
+    }
+    footer {
+      align-items: stretch;
+    }
+    #transport {
+      width: 100%;
+    }
+    #cheers button {
+      height: auto;
+      min-height: 44px;
+      width: clamp(44px, 7.8cqw, 72px);
+    }
+  }
+}
 /* On short landscape screens the native iframe still needs 200px.
    Keep the transport under 64px and align the top row of controls. */
 @container venue (height < 370px) and (width >= 480px) {

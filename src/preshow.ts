@@ -4,7 +4,7 @@ import { StageNote } from './stage-note'
 const messages = [
   '按住「揮螢光棒」就能連續揮棒。',
   '請友善應援，尊重每一位觀眾。',
-  'LumiLive 是非官方粉絲場館。',
+  'LumiLive 是虛擬演唱會場館。',
 ]
 const preference = 'lumilive.preshow'
 const seen = 'lumilive.preshow.seen'

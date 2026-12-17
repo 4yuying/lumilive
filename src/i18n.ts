@@ -61,10 +61,10 @@ export async function detectLocale() {
 // Traditional Chinese is the source copy. Each row contains Japanese, English and Korean.
 const translations = new Map<string, [string, string, string]>(
   Object.entries<[string, string, string]>({
-    'LumiLive · 音ノ乃のの 應援場': [
-      'LumiLive · 音ノ乃のの 応援会場',
-      'LumiLive · 音ノ乃のの Fan Venue',
-      'LumiLive · 音ノ乃のの 응원석',
+    'LumiLive · 虛擬演唱會場館': [
+      'LumiLive · バーチャルライブ会場',
+      'LumiLive · Virtual Concert Venue',
+      'LumiLive · 가상 콘서트장',
     ],
     '可拖曳變換視角的 3D 演唱會觀眾席': [
       'ドラッグで視点を動かせる3Dライブ会場',
@@ -84,10 +84,10 @@ const translations = new Map<string, [string, string, string]>(
       'Be kind to other fans as you cheer.',
       '다른 관객을 배려하며 함께 응원해요.',
     ],
-    'LumiLive 是非官方粉絲場館。': [
-      'LumiLive はファンによる非公式の会場です。',
-      'LumiLive is an unofficial fan venue.',
-      'LumiLive는 팬이 만든 비공식 공연장이에요.',
+    'LumiLive 是虛擬演唱會場館。': [
+      'LumiLive はバーチャルライブ会場です。',
+      'LumiLive is a virtual concert venue.',
+      'LumiLive는 가상 콘서트장이에요.',
     ],
     播放: ['再生', 'Play', '재생'],
     暫停: ['一時停止', 'Pause', '일시 정지'],
@@ -653,15 +653,10 @@ const translations = new Map<string, [string, string, string]>(
       'Tap the camera to change your view, or the sound wave to sync the penlights to the beat.',
       '카메라로 시점을 바꾸고, 파형 아이콘으로 응원봉을 박자에 맞춰요.',
     ],
-    'LumiLive 是非官方粉絲應援場。影音由 {0} 提供。': [
-      'LumiLive はファンによる非公式の応援会場です。映像と音声の提供元は{0}です。',
-      'LumiLive is an unofficial fan venue. Video and audio come from {0}.',
-      'LumiLive는 팬이 만든 비공식 응원 공간입니다. 영상과 음원 출처는 {0}입니다.',
-    ],
-    '音ノ乃のの的 YouTube 頻道': [
-      '音ノ乃のの 公式 YouTube チャンネル',
-      '音ノ乃のの’s YouTube channel',
-      '音ノ乃のの의 YouTube 채널',
+    'LumiLive 是虛擬演唱會場館。影音由 {0} 提供。': [
+      'LumiLive はバーチャルライブ会場です。映像と音声の提供元は{0}です。',
+      'LumiLive is a virtual concert venue. Video and audio come from {0}.',
+      'LumiLive는 가상 콘서트장입니다. 영상과 음원 출처는 {0}입니다.',
     ],
     點歌歌回: ['リクエスト歌枠', 'Karaoke', '신청곡 방송'],
     直式歌回: ['縦型歌枠', 'Vertical stream', '세로 라이브'],

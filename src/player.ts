@@ -204,7 +204,7 @@ function initialSong() {
 }
 
 const playerTitle = (song: Song) =>
-  song.linked && !song.duration ? t('YouTube 直播') : '音ノ乃のの · ' + t(song.title) + '（YouTube）'
+  song.linked && !song.duration ? t('YouTube 直播') : t(song.title) + '（YouTube）'
 
 declare global {
   interface Window {
