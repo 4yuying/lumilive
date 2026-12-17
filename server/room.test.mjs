@@ -91,6 +91,25 @@ test('rejects invalid profiles and restores a valid profile after disconnect', a
   assert.equal(guest.members.length, 1)
 })
 
+test('a rejected join releases an unobserved room unless the viewer already has a seat', async (t) => {
+  const { connect } = await openRoom(t)
+  const guest = connect(false)
+  guest.observe(true)
+  await t.waitFor(() => assert.ok(guest.connected))
+  guest.join('<x>', '#ffffff')
+  guest.observe(false)
+  await t.waitFor(() => assert.ok(guest.error))
+  assert.equal(guest.connected, false)
+  assert.equal(guest.nickname, '')
+
+  guest.join('Ada', '#ffffff')
+  await t.waitFor(() => assert.ok(guest.self))
+  guest.join('<x>', '#ffffff')
+  await t.waitFor(() => assert.ok(guest.error))
+  assert.ok(guest.connected)
+  assert.equal(guest.nickname, 'Ada')
+})
+
 test('only shared seats move across videos, keeping shows isolated and reconnecting with the same profile', async (t) => {
   const { connect, httpServer } = await openRoom(t)
   let upgrades = 0

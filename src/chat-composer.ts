@@ -197,6 +197,9 @@ export function createComposer(videoId: string, audience: AudienceChat, panel: H
     window.clearTimeout(timer)
     grant = target = undefined
     name = ''
+    // Another channel may be chosen on the next grant, even in the same show.
+    input.value = ''
+    permissions.hidden = true
   }
   async function run(label: string, task: () => Promise<void>) {
     if (busy || signal.aborted) return
@@ -244,18 +247,13 @@ export function createComposer(videoId: string, audience: AudienceChat, panel: H
     if (busy) return
     const entry = entryAuthorization.take(videoId)
     if (entry) {
+      reset()
       grant = entry
-      window.clearTimeout(timer)
       timer = window.setTimeout(expire, entry.expires - Date.now())
-      name = ''
-      target = undefined
-      stopFeed()
-      void run('確認直播中…', check)
-      return
-    }
-    if (sdk) return
-    void run('載入 Google 登入…', async () => {
-      sdk = await loadIdentity()
+    } else if (sdk) return
+    void run(entry ? '確認直播中…' : '載入 Google 登入…', async () => {
+      sdk ??= await loadIdentity()
+      if (entry && !signal.aborted) await check()
     })
   }
   login.onclick = () => {
@@ -278,7 +276,6 @@ export function createComposer(videoId: string, audience: AudienceChat, panel: H
     const session = grant
     void run('解除授權中…', async () => {
       reset()
-      input.value = ''
       const done = await revoke(session).catch(() => false)
       feedback = done ? '已解除授權。' : '已在此登出，請到 Google 確認是否已解除授權。'
       permissions.hidden = done
@@ -330,7 +327,6 @@ export function createComposer(videoId: string, audience: AudienceChat, panel: H
     dispose() {
       controller.abort()
       reset()
-      input.value = ''
       reply.remove()
       root.remove()
     },

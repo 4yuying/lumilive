@@ -297,6 +297,61 @@ body:has(#venue header[hidden]) #live-chat {
     padding: 6px 12px max(9px, var(--safe-bottom));
   }
 }
+/* A keyboard can make a narrow phone report landscape orientation.
+   Stack the composer below the full player, even on a very short viewport. */
+@media (max-width: 479px) and (max-height: 520px) {
+  body:has(#live-chat.compact:not([hidden])):has(#panel[hidden]) {
+    flex-direction: column;
+    min-height: 0;
+  }
+  #live-chat.compact {
+    width: 100%;
+    max-height: calc(100dvh - 200px);
+    padding-right: 0;
+    border-left: none;
+  }
+  .compact #direct-chat {
+    padding: 4px 8px max(4px, var(--safe-bottom));
+  }
+  .compact #chat-user,
+  .compact #chat-draft {
+    gap: 4px;
+  }
+  .compact #chat-draft {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .compact #chat-target {
+    grid-column: 1/-1;
+    font-size: 12px;
+  }
+  .compact #direct-chat #chat-send {
+    padding: 0 9px;
+  }
+  .compact #chat-send svg,
+  .compact #chat-length:not(.error),
+  .compact #chat-user:has(#chat-draft:focus-within) #chat-feed {
+    display: none;
+  }
+}
+@media (max-width: 479px) and (max-height: 389px) {
+  #live-chat.compact:has(#chat-draft:focus-within) {
+    flex-direction: row;
+    align-items: center;
+  }
+  .compact:has(#chat-draft:focus-within) .chat-heading {
+    padding: 0;
+    background: none;
+    border: none;
+  }
+  .compact:has(#chat-draft:focus-within) :is(#chat-title, #chat-youtube, #chat-identity, #chat-target) {
+    display: none;
+  }
+  .compact #direct-chat:has(#chat-draft:focus-within) {
+    flex: 1;
+    min-width: 0;
+    padding: 4px 6px 4px 0;
+  }
+}
 #chat-frame {
   color-scheme: normal;
   background-color: #121226;

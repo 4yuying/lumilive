@@ -58,11 +58,22 @@ export const cheerButtons = () =>
 
 const fx = document.querySelector<HTMLElement>('#fx')!
 const flashes = new WeakMap<HTMLElement, number>()
-function effect(node: HTMLElement, poses: Keyframe[], ms: number) {
+function showTag(node: HTMLElement, reduce: boolean) {
   // A busy room can have many remote guests cheering on the same beat.
   if (fx.childElementCount > 32) fx.querySelector('.tag')?.remove()
   fx.append(node)
-  node.animate(poses, { duration: ms, easing: 'ease-out' }).onfinish = () => node.remove()
+  if (reduce) {
+    window.setTimeout(() => node.remove(), 1600)
+    return
+  }
+  node.animate(
+    [
+      { transform: 'translate(-50%,0)' },
+      { offset: 0.75, opacity: 1 },
+      { transform: 'translate(-50%,-18px)', opacity: 0 },
+    ],
+    { duration: 1600, easing: 'ease-out' },
+  ).onfinish = () => node.remove()
 }
 
 // Animate the artwork, keeping the touch target still, including on rapid taps.
@@ -114,14 +125,6 @@ export function react(venue: Venue | null, person: Member, kind: Cheer, self: bo
     label.className = 'tag'
     label.textContent = person.name + ' · ' + t(reactions[kind].name)
     label.style.cssText = `left:${x}px;top:${y}px;color:${person.color}`
-    effect(
-      label,
-      [
-        { transform: 'translate(-50%,0)' },
-        { offset: 0.75, opacity: 1 },
-        { transform: reduce ? 'translate(-50%,0)' : 'translate(-50%,-18px)', opacity: 0 },
-      ],
-      1600,
-    )
+    showTag(label, reduce)
   }
 }

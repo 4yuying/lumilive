@@ -208,14 +208,34 @@ export async function personalPlaylist(visit, mockPlayer) {
   // The last chapter boundary still applies if the listener skips a talk.
   await action(b, 'add').tap()
   await b.selectOption('#stream-library', '9AmTzWOnS3U')
+  // When the keyboard opens, the focused editor must still receive touches
+  // and the setlist must stay below the original YouTube frame.
+  async function withKeyboard(selector, height) {
+    await b.tap(selector)
+    await b.setViewportSize({ width: 390, height })
+    await b.waitForFunction((selector) => {
+      const box = (key) => document.querySelector(key).getBoundingClientRect()
+      const field = box(selector)
+      const video = box('#ytstage')
+      return video.height >= 200 && video.bottom <= box('#panel').top &&
+        field.top >= box('#programs').top && field.bottom <= Math.min(innerHeight, box('#programs').bottom) &&
+        document.elementFromPoint(field.left + field.width / 2, field.top + field.height / 2)?.matches(selector)
+    }, selector)
+  }
+  await withKeyboard('#stream-url', 398)
   await b.tap('#timeline > summary')
   await b.tap('#fill-marks')
   assert.equal(await b.locator('.mark-list input:checked').count(), 5)
+  await withKeyboard('#mark-text', 280)
+  await b.fill('#mark-text', '')
+  await b.locator('#mark-text').pressSequentially('0:00 HYPE')
+  assert.equal(await b.inputValue('#mark-text'), '0:00 HYPE', 'typing H keeps the timeline open')
   await b.fill('#mark-text', '00:00  第一首\n3:15  MC\n7:49  下一首\n15:04 安可')
   await b.locator('.mark-list label').nth(1).tap()
   assert.equal(await b.isDisabled('#stream-title'), true)
   assert.equal(await b.locator('.mark-list input:checked').count(), 3)
   await b.tap('#append-track')
+  await b.setViewportSize({ width: 390, height: 844 })
   assert.deepEqual((await names(b)).slice(-3), ['第一首', '下一首', '安可'])
   const times = await b.locator('.queue-item small').allTextContents()
   assert.match(times.at(-3), /0:00–3:15/)

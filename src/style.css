@@ -18,11 +18,25 @@
   box-sizing: border-box;
 }
 body {
+  touch-action: manipulation;
+  overscroll-behavior: none;
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
   height: 100dvh;
   min-height: 320px;
   display: flex;
   margin: 0;
   overflow: hidden;
+}
+input:not([type=range]), textarea, [contenteditable=true] {
+  -webkit-touch-callout: default;
+  -webkit-user-select: text;
+  user-select: text;
+}
+img, a {
+  -webkit-user-drag: none;
 }
 button,
 input {
@@ -744,6 +758,7 @@ fieldset {
 }
 .tag {
   position: absolute;
+  transform: translate(-50%, 0);
   will-change: transform, opacity;
   font-weight: 600;
   font-size: 13px;
@@ -762,6 +777,12 @@ fieldset {
   body {
     flex-direction: row;
   }
+}
+body.reduced *,
+body.reduced *::before,
+body.reduced *::after {
+  transition: none !important;
+  animation: none !important;
 }
 @media (prefers-reduced-motion: reduce) {
   * {

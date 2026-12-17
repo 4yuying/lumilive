@@ -36,7 +36,7 @@ const sdk = `
         if (window.auth === 'cancel') options.error_callback({ type: 'popup_closed' })
         else if (window.auth === 'refuse') options.callback({error: 'access_denied'})
         else if (window.auth === 'partial') options.callback({scope: 'other', access_token: 'unused', expires_in: 3600})
-        else options.callback({ access_token: 'fixture-grant', expires_in: window.ttl || 3600, scope: options.scope })
+        else options.callback({ access_token: window.token || 'fixture-grant', expires_in: window.ttl || 3600, scope: options.scope })
       }}
     },
     revoke(access, done) { window.revoked = access; done({successful: !window.failRevoke}) }
@@ -81,13 +81,15 @@ async function visit(width, height, phone = false) {
     }
     if (req.method() === 'OPTIONS') return route.fulfill({ headers, status: 204 })
     requests++
-    if (req.headers().authorization !== 'Bearer fixture-grant' || url.search.includes('fixture-grant'))
+    const other = req.headers().authorization === 'Bearer fixture-grant-2'
+    if ((!other && req.headers().authorization !== 'Bearer fixture-grant') || url.search.includes('fixture-grant'))
       errors.push('Invalid auth')
     const respond = (json, status = 200) => route.fulfill({ status, json, headers })
     const failure = (status, reason) => respond({ error: { errors: [{ reason }] } }, status)
     if (url.pathname === '/youtube/v3/channels' && req.method() === 'GET') {
       if (url.searchParams.get('mine') !== 'true') errors.push('Wrong channel request')
-      return respond({ items: state === 'missing' ? [] : [{ snippet: { title: 'Lumi · 測試頻道' } }] })
+      const title = other ? 'Mio' : 'Lumi · 測試頻道'
+      return respond({ items: state === 'missing' ? [] : [{ snippet: { title } }] })
     }
     if (url.pathname === '/youtube/v3/videos' && req.method() === 'GET') {
       const id = url.searchParams.get('id')
@@ -166,6 +168,12 @@ async function visit(width, height, phone = false) {
 }
 async function status(page, expected) {
   await page.locator('#chat-status').filter({ hasText: expected }).waitFor()
+}
+async function afterChatHidden(page) {
+  // Let Chromium update the hit-test region where the chat iframe was.
+  await page.evaluate(() => new Promise((done) =>
+    requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(done))),
+  ))
 }
 async function checkLayout(page) {
   await page.waitForFunction(() => {
@@ -262,10 +270,7 @@ try {
   ]) {
     await a.click('#settings')
     await a.selectOption('#language', code)
-    // Let Chromium update the hit-test region where the chat iframe was.
-    await a.evaluate(() => new Promise((done) =>
-      requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(done))),
-    ))
+    await afterChatHidden(a)
     await a.click('#close')
     await a.locator('#panel').waitFor({ state: 'hidden' })
     assert.equal(await send.textContent(), caption)
@@ -330,6 +335,7 @@ try {
   await a.click('#chat-refresh')
   await status(a, '過期')
   assert.ok(await a.isVisible('#chat-login'))
+  assert.equal(await text.inputValue(), '')
   state = 'missing'
   await a.click('#chat-login')
   await status(a, '建立頻道')
@@ -360,6 +366,8 @@ try {
   await b.fill('#chat-text', '手機測試')
   for (const [width, height] of [
     [390, 844],
+    [390, 398],
+    [320, 272],
     [844, 390],
     [320, 568],
     [667, 375],
@@ -369,6 +377,13 @@ try {
   ]) {
     await b.setViewportSize({ width, height })
     await checkLayout(b)
+    if (width < 480 && height < 520) {
+      for (const selector of ['#chat-text', '#chat-send', '#chat-close']) {
+        const box = await b.locator(selector).boundingBox()
+        assert.ok(box && box.y >= 200 && box.y + box.height <= height &&
+          box.x >= 0 && box.x + box.width <= width, selector + ' stays reachable above the keyboard')
+      }
+    }
     assert.ok(await b.isVisible('#chat-member-emoji'))
     assert.equal(await b.inputValue('#chat-text'), '手機測試')
     assert.ok(await player.evaluate((el) => el.isConnected))
@@ -443,6 +458,8 @@ try {
     assert.equal(requests, beforeEntry)
     await grants.click('#chat-close')
   }
+  // Start without a cached identity in the composer. Only the entry form loads it.
+  await grants.reload({ waitUntil: 'domcontentloaded' })
   await grants.evaluate(() => {
     window.auth = 'ok'
     window.ttl = 0.3
@@ -458,6 +475,22 @@ try {
   await grants.click('#chat-toggle')
   await grants.waitForSelector('#chat-text')
   assert.equal(await grants.textContent('#chat-author'), 'Lumi · 測試頻道')
+  await grants.fill('#chat-text', '前一個帳號的草稿')
+  await grants.click('#chat-close')
+  await grants.evaluate(() => (window.token = 'fixture-grant-2'))
+  await grants.click('#login')
+  await afterChatHidden(grants)
+  await login.click()
+  await feedback.filter({ hasText: '已授權' }).waitFor()
+  await grants.click('#close')
+  await grants.click('#chat-toggle')
+  await grants.locator('#chat-author').filter({ hasText: 'Mio' }).waitFor()
+  await grants.waitForSelector('#chat-text')
+  assert.equal(await grants.inputValue('#chat-text'), '')
+  await grants.click('#chat-revoke')
+  await status(grants, '已解除授權')
+  await grants.click('#chat-login')
+  await grants.waitForSelector('#chat-text')
   await grants.close()
   assert.deepEqual(errors, [])
   console.log('Mobile direct chat and rotation passed. All Google and YouTube requests were intercepted.')

@@ -1,6 +1,6 @@
 # 在 LumiLive 啟用 YouTube 直播留言
 
-尚未設定時，可以在 [LumiLive 歌回](https://lumilive-concert.vercel.app/#DD882w-CWFI) 打開「設定 → 試看前排留言」。這些範例只在此裝置顯示。原本的 YouTube 聊天室和連結仍可使用。
+尚未設定時，可以在 [LumiLive 歌回](https://lumilive.4yuying.tech/#DD882w-CWFI) 打開「設定 → 試看前排留言」。這些範例只在此裝置顯示。原本的 YouTube 聊天室和連結仍可使用。
 
 ## 1．設定 Google 專案
 
@@ -22,7 +22,7 @@ https://www.googleapis.com/auth/youtube.force-ssl
 2. 在 Authorized JavaScript origins（已授權的 JavaScript 來源）新增正式網站來源。開發時再加兩筆 localhost 來源。每行分開填，請勿附加結尾斜線、影片編號或路徑。
 
 ```text
-https://lumilive-concert.vercel.app
+https://lumilive.4yuying.tech
 http://localhost
 http://localhost:5197
 ```
@@ -51,7 +51,7 @@ Google 的[網頁用戶端設定指南](https://developers.google.com/identity/o
 
 ## 5．開放給其他觀眾之前
 
-- 在 Branding 填寫[網站首頁](https://lumilive-concert.vercel.app/)和[隱私權政策與使用條款](https://lumilive-concert.vercel.app/privacy.html)，核對資料用途與聯絡方式。若 Google 要求驗證網域，請使用能在 Search Console 驗證擁有權的網域，並同步更新 JavaScript 來源及上述連結。
+- 在 Branding 填寫[網站首頁](https://lumilive.4yuying.tech/)和[隱私權政策與使用條款](https://lumilive.4yuying.tech/privacy.html)，核對資料用途與聯絡方式。若 Google 要求驗證網域，請使用能在 Search Console 驗證擁有權的網域，並同步更新 JavaScript 來源及上述連結。
 - 在 Google Auth Platform 確認應用程式發布狀態與需要的審查，依[敏感範圍驗證說明](https://developers.google.com/identity/protocols/oauth2/production-readiness/sensitive-scope-verification)準備用途說明和示範。Testing 期間僅限測試帳戶。
 - 每個啟用前排留言的分頁都會使用專案的 YouTube Data API 配額。正式開放前請檢查配額用量。前排留言遵守 YouTube 回傳的讀取間隔，背景分頁暫停讀取。
 

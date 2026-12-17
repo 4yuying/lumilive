@@ -49,6 +49,14 @@ import './controls.css'
 import './mobile.css'
 import './song-menu.css'
 
+// Keep native editing menus available for links, nicknames and chat input.
+for (const name of ['contextmenu', 'dragstart']) {
+  document.addEventListener(name, (event) => {
+    if (event.target instanceof Element && !event.target.closest('input:not([type=range]), textarea, [contenteditable=true]'))
+      event.preventDefault()
+  })
+}
+
 await detectLocale()
 
 const el = <T extends HTMLElement = HTMLElement>(selector: string) => document.querySelector<T>(selector)!
@@ -192,6 +200,8 @@ function updatePlayback() {
 player.onStatus = updatePlayback
 function togglePlayback() {
   if (!playback.disabled) preshow.finish()
+  // A retry takes precedence over a pending auto-skip, even if it fails too.
+  if (player.state === 'error' || player.state === 'blocked') advancing.clear()
   player.toggle()
 }
 playback.onclick = togglePlayback
@@ -910,7 +920,9 @@ document.addEventListener('keydown', (e) => {
     e.metaKey ||
     e.altKey ||
     (e.target instanceof HTMLInputElement && !(opened === 'beat' && e.key.toLowerCase() === 'h')) ||
-    e.target instanceof HTMLSelectElement
+    e.target instanceof HTMLSelectElement ||
+    e.target instanceof HTMLTextAreaElement ||
+    (e.target instanceof HTMLElement && e.target.isContentEditable)
   )
     return
   if (!opened) {

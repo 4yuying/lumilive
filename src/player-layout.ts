@@ -74,7 +74,11 @@ export class PlayerLayout {
       this.menuEdge = 0
       this.menuRight = 0
       this.dockLeft = 0
-      if (this.panel.classList.contains('song-menu')) this.positionPlaylist()
+      if (this.panel.classList.contains('song-menu')) {
+        this.positionPlaylist()
+        if (resized && document.activeElement?.matches('#stream-url, #stream-title, #mark-text'))
+          document.activeElement.scrollIntoView({ block: 'center' })
+      }
       if (this.panel.classList.contains('dock-menu')) this.positionDockMenu()
       if (this.panel.classList.contains('tool-menu')) {
         this.positionToolMenu()
@@ -92,7 +96,8 @@ export class PlayerLayout {
     const bar = this.transport.getBoundingClientRect()
     const stacked = w < 480 || (h >= 540 && (w < 690 || (w < 1024 && h > w)))
     const gap = w < 480 && h < 480 ? 4 : h < 540 ? 7 : 10
-    const bottom = Math.floor(bar.top - gap)
+    // The keyboard can leave the stacked venue scrolled partway up the page.
+    const bottom = Math.floor(bar.top - this.venue.getBoundingClientRect().top - gap)
     const headroom = Math.max(this.topInset, parseFloat(getComputedStyle(this.header).paddingTop) + gap)
     const room = bottom - headroom
     let width = w < 690 ? bar.width : Math.min(Math.max(bar.width, 316), 408)

@@ -290,7 +290,7 @@ footer {
     100% 4px no-repeat;
   accent-color: #bfb3ff;
   cursor: pointer;
-  touch-action: pan-y;
+  touch-action: none;
 }
 #progress::-webkit-slider-thumb {
   appearance: none;

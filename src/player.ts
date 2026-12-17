@@ -1,10 +1,10 @@
 /// <reference types="youtube" />
 
-import { t, locale } from './i18n'
+import { t, locale } from './i18n.ts'
 import {
   chapterAt, debut, debutId, debutSingleId, weekend, weekendId, weekendTen, weekendTenId, linkStart, type Chapter,
-} from './setlist'
-import { configure, showOptions, songHash, type ShowOptions } from './show-options'
+} from './setlist.ts'
+import { configure, showOptions, songHash, type ShowOptions } from './show-options.ts'
 
 export type Show = 'studio' | 'blue' | 'red'
 export type StudioTheme = 'rose' | 'night' | 'lilac'
@@ -225,6 +225,8 @@ export class StagePlayer {
     return this.minimalPreference ?? !(this.song.linked && this.song.chat)
   }
   private player?: YT.Player
+  private apiScript?: HTMLScriptElement
+  private readyTimer?: number
   private captionsDismissed = false
   private ready = false
   private frameWidth = 0
@@ -235,7 +237,7 @@ export class StagePlayer {
   private resume = false
   private played = false
   private presetStart?: 'cued' | 'requested'
-  private pendingSeek?: { target: number; deadline: number }
+  private pendingSeek?: { target: number; requested: number }
   private start = 0
   // A replay can select the same object. A title edit can replace it
   // without starting a new performance.
@@ -257,15 +259,35 @@ export class StagePlayer {
     return this.chapter ?? this.song
   }
   private host: HTMLElement
-  constructor(
-    host: HTMLElement,
-    private message: (value: string) => void,
-  ) {
+  private message: (value: string) => void
+  constructor(host: HTMLElement, message: (value: string) => void) {
     this.host = host
-    this.embed()
+    this.message = message
     window.onYouTubeIframeAPIReady = () => this.bind()
+    this.embed()
+  }
+
+  private connect() {
+    // The API script and the iframe can fail independently. Keep the
+    // original frame usable if a late onReady arrives before a retry.
+    clearTimeout(this.readyTimer)
+    const failed = () => {
+      if (this.ready || this.state !== 'loading') return
+      clearTimeout(this.readyTimer)
+      this.apiScript?.remove()
+      this.apiScript = undefined
+      this.errorCode = undefined
+      this.status('error')
+    }
+    this.readyTimer = window.setTimeout(failed, 12000)
+    if (window.YT?.Player) return this.bind()
+    if (this.apiScript) return
     const script = document.createElement('script')
+    this.apiScript = script
     script.src = 'https://www.youtube.com/iframe_api'
+    script.onerror = () => {
+      if (script === this.apiScript) failed()
+    }
     document.head.append(script)
   }
 
@@ -310,6 +332,7 @@ export class StagePlayer {
     if (!this.song.linked && this.song.end) url.searchParams.set('end', String(this.song.end))
     frame.src = url.href
     this.host.replaceChildren(frame)
+    this.connect()
   }
 
   private status(state: StagePlayer['state']) {
@@ -418,11 +441,13 @@ export class StagePlayer {
 
   private bind() {
     if (this.player) return
+    this.apiScript = undefined
     const generation = this.generation
     this.player = new YT.Player('ytstage', {
       events: {
         onReady: (event) => {
           if (generation !== this.generation) return
+          clearTimeout(this.readyTimer)
           this.ready = true
           this.resize(this.host.clientWidth, this.host.clientHeight)
           if (this.start > 0) this.expectPosition(this.start)
@@ -537,8 +562,9 @@ export class StagePlayer {
     if (previous === enabled) return
     let start = this.start
     if (this.ready && this.player) {
-      const current = this.state === 'ended' ? 0 : this.player.getCurrentTime()
-      start = current > 0 ? Math.floor(current) : this.song.start
+      // During seekTo the old iframe can still report the previous chapter.
+      const current = this.pendingSeek?.target ?? this.player.getCurrentTime()
+      start = this.state === 'ended' ? this.song.start : Math.floor(current > 0 ? current : this.position)
       this.resume = this.state === 'playing' || this.state === 'buffering'
     }
     this.rebuild(start)
@@ -551,7 +577,6 @@ export class StagePlayer {
     this.player?.destroy()
     this.player = undefined
     this.embed(start)
-    if (window.YT?.Player) this.bind()
   }
 
   private load() {
@@ -568,7 +593,11 @@ export class StagePlayer {
   }
 
   private updateLink(start: number) {
-    history.replaceState(history.state, '', songHash(this.song, start))
+    // A bare ID opens the preset song, which can be hours into a recording.
+    const fromZero = start === 0 && !this.song.linked &&
+      songs.some((song) => song.id === this.song.id && song.duration && song.start > 0)
+    const hash = songHash(this.song, start)
+    history.replaceState(history.state, '', fromZero ? hash + '?t=0' : hash)
   }
 
   // Visual edits to the current entry leave the iframe, timeline and audio intact.
@@ -672,7 +701,7 @@ export class StagePlayer {
   // seekTo crosses the iframe boundary asynchronously. While it is in
   // flight getCurrentTime() may still describe the previous chapter.
   private expectPosition(target: number) {
-    this.pendingSeek = { target, deadline: performance.now() + 2500 }
+    this.pendingSeek = { target, requested: performance.now() }
     this.setPosition(target)
   }
 
@@ -693,8 +722,12 @@ export class StagePlayer {
       const position = this.player.getCurrentTime()
       if (!Number.isFinite(position)) return null
       if (this.pendingSeek) {
-        const { target, deadline } = this.pendingSeek
-        if (Math.abs(position - target) > 0.5 && performance.now() < deadline) return null
+        const { target, requested } = this.pendingSeek
+        const elapsed = (performance.now() - requested) / 1000
+        // A throttled tab may first sample a short clip near its end.
+        // Allow only the distance playback could have advanced since seekTo.
+        const advance = state === YT.PlayerState.PLAYING ? elapsed * this.rate : 0
+        if (elapsed < 2.5 && (position < target - 0.5 || position > target + advance + 0.5)) return null
         this.pendingSeek = undefined
       }
       // YouTube cancels endSeconds after seekTo. Keep the original clip bound.

@@ -30,7 +30,7 @@ export function quietControls(player: StagePlayer, venue: Venue, closeBeat: () =
     // Keep typing and keyboard navigation visible.
     if (
       document.querySelector(
-        '#panel:not([hidden]), #live-chat:not([hidden]), footer #direct-chat, #cheers .holding, #progress:active, #venue :is(button,a,input):not(#follow):focus-visible',
+        '#panel:not([hidden]), #live-chat:not([hidden]), footer #direct-chat, #cheers .holding, #progress:is(:active,.scrubbing), #venue :is(button,a,input):not(#follow):focus-visible',
       )
     )
       return

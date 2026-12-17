@@ -110,7 +110,7 @@ export class Penlight {
     guest: boolean,
   ) {
     if (!visible || ms > this.end) {
-      this.canvas.hidden = true
+      if (!this.canvas.hidden) this.canvas.hidden = true
       this.accent = 0
       if (!visible) this.end = -Infinity
       return
@@ -122,7 +122,7 @@ export class Penlight {
     }
     const resized = w !== this.width || h !== this.height
     const resetTrail = resized || !!this.canvas.hidden
-    this.canvas.hidden = false
+    if (this.canvas.hidden) this.canvas.hidden = false
     if (resized) {
       this.width = w
       this.height = h

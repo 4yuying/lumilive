@@ -129,8 +129,17 @@ async function encore() {
   await mockPlayer(page, 0)
   await observeStage(page)
   await page.tap('#playback')
+  const cdp = await page.context().newCDPSession(page)
+  const box = await page.locator('#progress').boundingBox()
+  await cdp.send('Input.dispatchTouchEvent', {
+    type: 'touchStart', touchPoints: [{ x: box.x + box.width * 0.8, y: box.y + box.height / 2 }],
+  })
+  assert.equal(await page.inputValue('#progress'), '4')
   await page.evaluate(() => (window.mockPlayer.seconds = 5.1))
   await page.waitForFunction(() => window.studioView.player.song.start === 5)
+  assert.equal(await page.getAttribute('#progress', 'max'), '7')
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+  assert.deepEqual(await page.evaluate(() => window.mockPlayer.seeks), [], 'release cannot seek the next excerpt')
   assert.ok(await page.isHidden('#encore'))
   await page.evaluate(() => (window.mockPlayer.seconds = 12.1))
   await page.waitForSelector('#encore')
@@ -573,6 +582,48 @@ async function landscapePlayer() {
   assert.equal(await page.getAttribute('#playback', 'data-state'), 'playing')
   await page.close()
 }
+async function mobileSeek() {
+  // Cross 10:00 on a narrow phone. The longer elapsed label shrinks the track.
+  const page = await visit(390, 844, true, '#E_DAFCbFGzs')
+  await mockPlayer(page, 0)
+  await page.tap('#playback')
+  const cdp = await page.context().newCDPSession(page)
+  const slider = page.locator('#progress:enabled')
+  for (const [width, height] of [[390, 844], [926, 428]]) {
+    await page.setViewportSize({ width, height })
+    await page.waitForTimeout(300)
+    const box = await slider.boundingBox()
+    const max = Number(await slider.getAttribute('max'))
+    const touch = (type, fraction, dy = 0) => cdp.send('Input.dispatchTouchEvent', {
+      type, touchPoints: fraction === undefined ? [] :
+        [{ x: box.x + box.width * fraction, y: box.y + box.height / 2 + dy }],
+    })
+    const seeks = () => page.evaluate(() => window.mockPlayer.seeks.length)
+    const before = await seeks()
+    await touch('touchStart', 0.2)
+    await touch('touchMove', 0.75, -32)
+    await page.waitForTimeout(width === 390 ? 3100 : 250)
+    assert.ok(await page.isHidden('#show'), 'holding a preview keeps the transport visible')
+    const preview = Number(await slider.inputValue())
+    assert.ok(Math.abs(preview - max * 0.75) <= 2)
+    assert.equal(await seeks(), before)
+    await touch('touchEnd')
+    await page.waitForTimeout(100)
+    assert.equal(await seeks(), before + 1)
+    assert.equal(await page.evaluate(() => window.mockPlayer.seeks.at(-1)), preview)
+    await touch('touchStart', 0.1)
+    await touch('touchCancel')
+    assert.equal(Number(await slider.inputValue()), preview)
+    await touch('touchStart', 0.3)
+    await page.evaluate(() => window.dispatchEvent(new Event('blur')))
+    await touch('touchEnd')
+    assert.equal(Number(await slider.inputValue()), preview)
+    assert.equal(await seeks(), before + 1)
+  }
+  assert.equal(await page.locator('#title').evaluate((el) =>
+    el.dispatchEvent(new Event('contextmenu', { bubbles: true, cancelable: true }))), false)
+  await page.close()
+}
 async function penlightSwing() {
   const page = await visit(926, 428, true, '#88dUBcRyO8w')
   await observeStage(page)
@@ -882,6 +933,16 @@ async function recordingStartRecovery() {
   assert.equal(await page.getAttribute('#playback', 'data-state'), 'error')
   assert.ok(await retry.evaluate((frame) => frame.isConnected), 'a second failure must not loop')
   await page.waitForFunction(() => window.loaded === 'DD882w-CWFI')
+  // A second failure while explicitly retrying cancels the pending skip.
+  await page.evaluate(() => {
+    window.mockPlayer.fail(150)
+    window.YT.Player.prototype.playVideo = function () { this.fail(150) }
+    document.querySelector('#playback').click()
+  })
+  await page.waitForTimeout(1100)
+  assert.equal(await page.getAttribute('#playback', 'data-state'), 'error')
+  assert.equal(await page.evaluate(() => window.loaded), 'DD882w-CWFI')
+  assert.match(page.url(), /#DD882w-CWFI/)
   await page.close()
 }
 async function concertChapters() {
@@ -1620,6 +1681,7 @@ try {
   await personalPlaylist(visit, mockPlayer)
   await beatIdle()
   await landscapePlayer()
+  await mobileSeek()
   await penlightSwing()
   await quietPhone()
   await firstVisitTips()
@@ -1661,9 +1723,17 @@ try {
   assert.equal(await b.locator('#attendees').count(), 0)
   await observeStage(b)
   await b.waitForFunction(() => window.studioView.room.members.some(({ name }) => name === 'Nova'))
+  await b.tap('#settings')
+  await b.check('#reduce')
+  await b.tap('#close')
   await a.click('[data-kind=heart]')
-  await b.locator('.tag').filter({ hasText: 'Nova · 愛心' }).waitFor()
+  const remoteHeart = b.locator('.tag').filter({ hasText: 'Nova · 愛心' })
+  await remoteHeart.waitFor()
+  assert.equal(await remoteHeart.evaluate((node) => node.getAnimations().length), 0)
   assert.equal(await b.locator('#fx > :not(.tag)').count(), 0)
+  await b.tap('#settings')
+  await b.uncheck('#reduce')
+  await b.tap('#close')
   await b.tap('[data-kind=clap]')
   await a.locator('.tag').filter({ hasText: '海星 · 拍手' }).waitFor()
   assert.equal(await a.locator('#fx > :not(.tag)').count(), 0)

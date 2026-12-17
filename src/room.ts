@@ -238,6 +238,8 @@ export class Room {
       case 'error':
         this.error = event.message
         this.profile = this.self
+        // The viewer may have closed the join form while waiting for this reply.
+        if (!this.watching && !this.profile) this.disconnect()
         break
     }
     this.members.sort((a, b) => a.seat - b.seat)
