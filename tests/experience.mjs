@@ -576,7 +576,7 @@ async function landscapePlayer() {
 async function penlightSwing() {
   const page = await visit(926, 428, true, '#88dUBcRyO8w')
   await observeStage(page)
-  const samples = await page.evaluate(() => {
+  const { samples, sweeps } = await page.evaluate(() => {
     const { renderer, camera, crowd, canvas } = window.studioView
     renderer.setAnimationLoop(null)
     // Read the WebGL pixels behind the iframe. Exclude the wider soft halos.
@@ -597,7 +597,7 @@ async function penlightSwing() {
     const pixels = new Uint8Array(width * canvas.height * 4)
     const uniforms = arm.material.uniforms
     uniforms.calm.value = 1
-    return Array.from({ length: 8 }, (_, step) => {
+    const samples = Array.from({ length: 8 }, (_, step) => {
       uniforms.beat.value = step / 4
       // First measure both sticks alone, even if another fan hides a tip.
       body.visible = false
@@ -627,12 +627,45 @@ async function penlightSwing() {
       }
       return { clear: highest < bottom, visible: columns > width / 2, gap: gap / columns, lit: lit / (width * height) }
     })
+    // Isolate the nearest right-hand stick in each of the first two
+    // rows. A sideways correction used to reverse their swing on camera.
+    const { seat, traits } = attributes
+    const near = Array.from({ length: arm.geometry.instanceCount }, (_, i) => i).filter((i) =>
+      seat.getZ(i) > camera.position.z - 1.2 && traits.getZ(i) > 0 &&
+      seat.getX(i) > camera.position.x && seat.getX(i) < camera.position.x + 0.8,
+    )
+    body.visible = other.visible = false
+    arm.geometry.instanceCount = 1
+    arm.geometry.setDrawRange(start, count)
+    const row = new Uint8Array(canvas.width * canvas.height * 4)
+    const sweeps = near.map((i) => {
+      const { array, stride } = seat.data
+      array.copyWithin(0, i * stride, (i + 1) * stride)
+      seat.data.needsUpdate = true
+      return samples.map((_, step) => {
+        uniforms.beat.value = step / 4
+        renderer.render(crowd.root, camera)
+        gl.readPixels(0, 0, canvas.width, canvas.height, gl.RGBA, gl.UNSIGNED_BYTE, row)
+        for (let j = row.length - 2; j >= 0; j -= 4) {
+          if (row[j]) return ((Math.floor(j / 4) % canvas.width) - x) / width
+        }
+      })
+    })
+    return { samples, sweeps }
   })
   await page.close()
   assert.ok(samples.every((s) => s.visible && s.clear), 'the tubes stay visible below the player throughout the swing')
   assert.ok(samples.every((s) => s.lit > 0.18), 'the middle and back stay filled with lights throughout the swing')
   const [left, , across, , right, , back] = samples.map((s) => s.gap)
   assert.ok(Math.max(across, back) < Math.min(left, right), 'both sweeps crest between the turnarounds')
+  assert.equal(sweeps.length, 2)
+  for (const xs of sweeps) {
+    assert.ok(xs[2] > 0.7 && xs[2] < 1, 'the right-hand sticks pass under the lower right corner')
+    for (let i = 0; i < xs.length; i++) {
+      const next = xs[(i + 1) % xs.length]
+      assert.ok(i < 4 ? next > xs[i] : next < xs[i], 'each stick changes direction only on the beat')
+    }
+  }
 }
 async function quietPhone() {
   const page = await visit(390, 844, true, '')

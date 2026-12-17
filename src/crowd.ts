@@ -365,17 +365,24 @@ const pose = /* glsl */ `
       float depth = 1. - pivot.z / cameraPosition.z;
       float line = pivot.x - cameraPosition.x * pivot.z / cameraPosition.z;
       float edge = abs(line) - screenHalfWidth * depth;
-      float sideSeat = smoothstep(-.28,.86,edge);
+      float close = subjective*(1.-smoothstep(1.3,4.,cameraPosition.z-origin.z));
       if (subjective > .5) {
-        float dist = max(.1,cameraPosition.z - origin.z);
-        float close = 1.-smoothstep(1.3,4.0,dist);
-        float reach = mix(.33,.10,sideSeat) + close*.14 - .073*hit;
+        float wing = smoothstep(-.28,.86,edge-.46*close);
+        float reach = mix(.33,.10,wing) + close*.14 - .073*hit;
         // Bring nearby grips over their own seats so neighbours don't
         // stack both lights in the same gap when they swing together.
         swing.y += close*(.32+.12*s);
-        len = mix(.405,.485,sideSeat) + s*.079;
+        len = mix(.405,.485,smoothstep(-.28,.86,edge)) + s*.079;
         tilt = vec3(-.18 - reach*1.65 - .35*raised, -.14 - .47*raised-.24*reach, -.13 - .31*raised);
         swing.z = .025+sway*(.39+.07*s)+.035*side*lean+accent*.24;
+        #ifndef SECOND
+          // At a near corner, keep the grip steady and let the wrist
+          // trace the arc through the open space under the screen.
+          float corner = close*smoothstep(.01,.18,edge)*(1.-smoothstep(.32,.65,edge));
+          float outward = side*sign(line);
+          swing.y -= corner*(.21*outward + .49*sway);
+          swing.z -= corner*.28*outward;
+        #endif
       }
       // Fan out from the viewer at the crest, then rejoin the current beat.
       float fan = side*ripple*(1.-.25*calm)*clamp((seat.x-cameraPosition.x)*.55,-1.,1.);
@@ -509,7 +516,9 @@ const pose = /* glsl */ `
       // Both opaque geometry and the light halo use the same rigid pose.
       mat3 turn = mat3(1.);
       if (holding && palms < 1. && depth > 0. && edge < 1.85) {
-        float k = smoothstep(-.34,.51,edge);
+        // Near the eye, pushing a tip sideways can reverse its projected
+        // swing. Pass below the corner and turn out only on the wings.
+        float k = mix(smoothstep(-.34,.51,edge),.56*smoothstep(.32,1.34,edge),close);
         float corner = sign(line) * screenHalfWidth;
         vec3 inward = vec3(-sign(line)*k, 1.-k, 0.);
         inward.z = (inward.x*(corner-cameraPosition.x) - inward.y*cameraPosition.y) / cameraPosition.z;
