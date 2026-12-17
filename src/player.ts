@@ -390,7 +390,7 @@ export class StagePlayer {
         onError: (e) => {
           if (generation !== this.generation || this.state === 'error') return
           if (e.data === 5 && this.presetStart === 'requested') {
-            // Rebuild without start/end before continuous playback can skip
+            // Retry without start/end before continuous playback can skip
             // this song. A zero start cannot trigger another automatic retry.
             this.message(t('指定時間無法播放，改從影片開頭播放。'))
             this.playFromBeginning()
@@ -451,9 +451,16 @@ export class StagePlayer {
   private playFromBeginning() {
     this.selection++
     this.song = { ...this.song, start: 0, end: undefined }
+    this.setPosition(0)
+    // Keep the player the viewer started. WebKit can block playback in a
+    // replacement iframe, even after a tap in the original one.
+    if (this.ready && this.player && this.state !== 'error') {
+      this.load()
+      return
+    }
+    // An explicit restart can still replace a failed or unready player.
     this.played = false
     this.resume = true
-    this.setPosition(0)
     this.rebuild(0)
   }
 

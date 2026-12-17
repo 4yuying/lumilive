@@ -583,18 +583,29 @@ async function recordingStartRecovery() {
     await mockPlayer(page, 0)
     const bookmark = page.url()
     assert.equal(await page.evaluate(() => window.mockPlayer.seconds), start)
-    // Only the initial player fails. Its replacement must start on its own.
+    // Only the initial seek fails. Retain the player activated by the tap.
+    const frame = await page.locator('#ytstage').elementHandle()
     await page.evaluate(() => {
+      const load = window.mockPlayer.loadVideoById
+      window.mockPlayer.loadVideoById = function (song) {
+        window.retry = song
+        load.call(this, song)
+      }
       window.mockPlayer.playVideo = function () {
+        delete this.playVideo
         this.update(window.YT.PlayerState.BUFFERING)
         this.fail(5)
       }
     })
     await page.tap('#playback')
     await page.waitForSelector('#playback[data-state="playing"]')
-    const source = new URL(await page.getAttribute('#ytstage', 'src'))
-    assert.equal(source.pathname, '/embed/' + id)
-    assert.ok(!source.searchParams.has('start') && !source.searchParams.has('end'))
+    await page.waitForSelector('#player-note')
+    await validate(page, 'landscape retry notice ' + id)
+    assert.ok(await frame.evaluate((el) => el.isConnected))
+    const retry = await page.evaluate(() => window.retry)
+    assert.equal(retry.videoId, id)
+    assert.equal(retry.startSeconds ?? 0, 0)
+    assert.equal(retry.endSeconds, undefined)
     assert.equal(await page.evaluate(() => window.mockPlayer.seconds), 0)
     assert.equal(page.url(), bookmark)
     assert.ok(await page.isHidden('#playback-error'))
@@ -633,8 +644,11 @@ async function recordingStartRecovery() {
   })
   await page.waitForFunction(() => window.loaded === 'qKUB-P6qfAU')
   assert.equal(await page.evaluate(() => window.mockPlayer.seconds), 358)
-  await page.evaluate(() => window.mockPlayer.fail(5))
-  await page.waitForSelector('#ytstage[src*="/embed/qKUB-P6qfAU"]')
+  await page.evaluate(() => {
+    window.loaded = null
+    window.mockPlayer.fail(5)
+  })
+  assert.equal(await page.evaluate(() => window.loaded), 'qKUB-P6qfAU')
   assert.equal(await page.evaluate(() => window.mockPlayer.seconds), 0)
   assert.equal(await page.getAttribute('#playback', 'data-state'), 'buffering')
   const retry = await page.locator('#ytstage').elementHandle()

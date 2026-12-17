@@ -44,6 +44,7 @@ import { TabLight } from './tab-light'
 import { quietControls } from './quiet'
 import { Guide } from './guide'
 import { Preshow } from './preshow'
+import { StageNote } from './stage-note'
 import './controls.css'
 import './mobile.css'
 import './song-menu.css'
@@ -75,13 +76,18 @@ const panel = el('#panel'),
   contents = el('#contents'),
   status = el('#status')
 const artist = el<HTMLAnchorElement>('#artist')
+const playerNote = new StageNote(el('#player-note'))
 let pendingMessage = 0
-function notice(text: string) {
-  status.textContent = text
+function notice(text: string, forPlayer = false) {
   clearTimeout(pendingMessage)
-  pendingMessage = window.setTimeout(() => (status.textContent = ''), 3000)
+  status.textContent = forPlayer ? '' : text
+  if (forPlayer) {
+    playerNote.node.textContent = text
+    playerNote.show()
+  } else playerNote.hide()
+  if (text) pendingMessage = window.setTimeout(() => notice(''), 3000)
 }
-const player = new StagePlayer(el('#screen'), notice)
+const player = new StagePlayer(el('#screen'), (text) => notice(text, true))
 const playlist = new Playlist(player)
 // A pasted playlist can change just the URL fragment. Treat that like
 // opening the link in a new tab, with no unexpected autoplay or sound.
@@ -735,7 +741,7 @@ function preferences() {
   }
   language.onchange = () => {
     setLocale(language.value)
-    status.textContent = ''
+    notice('')
     applyLanguage()
     el('#heading').replaceChildren(createElement(Settings), t('場館設定'))
     preferences()
@@ -938,6 +944,7 @@ if (import.meta.hot)
     disposeCheers()
     guide.dispose()
     preshow.dispose()
+    notice('')
     controlsBar.dispose()
     disposeQuiet?.()
     playlist.unmount()

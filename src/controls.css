@@ -866,6 +866,12 @@ body:has(#panel:not([hidden])) .stage-note,
 .stage-note button:hover {
   background: #ffffff30;
 }
+#player-note {
+  padding: 8px 12px;
+  font-size: 14px;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
 #encore strong {
   font-size: clamp(16px, 2cqw, 23px);
   letter-spacing: 0.12em;
