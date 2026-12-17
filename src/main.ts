@@ -36,7 +36,7 @@ import { cheerControls } from './cheer-controls'
 import { detectLocale, locale, languages, setLocale, t } from './i18n'
 import './style.css'
 import './locale.css'
-import { authorize, directChat, entryAuthorization, loadIdentity } from './youtube-chat'
+import { directChat, entryAuthorization, expired, loadIdentity } from './youtube-chat'
 import { updateChat } from './live-chat'
 import { AudienceChat } from './audience-chat'
 import { ReplayChat } from './replay-chat'
@@ -250,6 +250,7 @@ function nowPlaying() {
 }
 player.onChapter = nowPlaying
 function updateTrack() {
+  if (entryAuthorization.switchVideo(player.song.id)) resetEntryLogin()
   room.selectStage(player.song.id)
   playlist.onSelection()
   nowPlaying()
@@ -465,6 +466,12 @@ function slideColors() {
     },
   }
 }
+function resetEntryLogin(message = '') {
+  const button = contents.querySelector<HTMLButtonElement>('.entry-google button')
+  if (!button) return
+  button.disabled = false
+  el('.entry-google [role="status"]').textContent = message
+}
 function renderJoin() {
   const editing = !!room.nickname
   contents.innerHTML = `
@@ -542,7 +549,7 @@ function renderJoin() {
       button.disabled = true
       status.textContent = t('等待 Google 授權…')
       try {
-        entryAuthorization.session = await authorize(identity)
+        if (!(await entryAuthorization.request(identity, () => resetEntryLogin(t(expired))))) return
         status.textContent = t('已授權，可以用暱稱入場。')
       } catch {
         status.textContent = t('Google 登入未完成，可以重試或直接入場。')
@@ -933,6 +940,7 @@ if (import.meta.hot)
     controlsBar.dispose()
     disposeQuiet?.()
     playlist.unmount()
+    entryAuthorization.switchVideo('')
     replay.dispose()
     tabLight?.dispose()
     venue?.destroy()

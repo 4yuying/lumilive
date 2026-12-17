@@ -32,6 +32,7 @@ const sdk = `
       window.options = options
       return { requestAccessToken(config) {
         window.promptOptions = config
+        if (window.auth === 'defer') return
         if (window.auth === 'cancel') options.error_callback({ type: 'popup_closed' })
         else if (window.auth === 'refuse') options.callback({error: 'access_denied'})
         else if (window.auth === 'partial') options.callback({scope: 'other', access_token: 'unused', expires_in: 3600})
@@ -261,7 +262,12 @@ try {
   ]) {
     await a.click('#settings')
     await a.selectOption('#language', code)
+    // Let Chromium update the hit-test region where the chat iframe was.
+    await a.evaluate(() => new Promise((done) =>
+      requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(done))),
+    ))
     await a.click('#close')
+    await a.locator('#panel').waitFor({ state: 'hidden' })
     assert.equal(await send.textContent(), caption)
     assert.equal(await text.inputValue(), '加油 🌟')
   }
@@ -412,6 +418,47 @@ try {
   assert.equal(await entry.textContent('#login'), 'Mio')
   assert.equal(requests, beforeEntry)
   await entry.close()
+
+  const grants = await visit(1024, 768)
+  const login = grants.locator('.entry-google button')
+  const feedback = grants.locator('.entry-google [role="status"]')
+  for (const mode of ['ok', 'defer']) {
+    await grants.evaluate((auth) => (window.auth = auth), mode)
+    await grants.click('#login')
+    await login.click()
+    await feedback.filter({ hasText: mode === 'ok' ? '已授權' : '等待 Google 授權' }).waitFor()
+    await grants.click('#close')
+    for (const [group, title] of [['stage', 'Princess Viral'], ['vertical', '點歌歌回']]) {
+      await grants.click('#songs')
+      await grants.click('[data-group="' + group + '"]')
+      await grants.locator('.choice').filter({ hasText: title }).click()
+    }
+    // Returning to the same video must not revive a pending sign-in or a late callback.
+    if (mode === 'defer')
+      await grants.evaluate(() => {
+        window.options.callback({ access_token: 'fixture-grant', expires_in: 3600, scope: window.options.scope })
+      })
+    await grants.click('#chat-toggle')
+    await grants.waitForSelector('#chat-login:enabled')
+    assert.equal(requests, beforeEntry)
+    await grants.click('#chat-close')
+  }
+  await grants.evaluate(() => {
+    window.auth = 'ok'
+    window.ttl = 0.3
+  })
+  await grants.click('#login')
+  await login.click()
+  await feedback.filter({ hasText: '授權已過期，請重新登入。' }).waitFor()
+  assert.ok(await login.isEnabled())
+  await grants.evaluate(() => (window.ttl = 3600))
+  await login.click()
+  await feedback.filter({ hasText: '已授權' }).waitFor()
+  await grants.click('#close')
+  await grants.click('#chat-toggle')
+  await grants.waitForSelector('#chat-text')
+  assert.equal(await grants.textContent('#chat-author'), 'Lumi · 測試頻道')
+  await grants.close()
   assert.deepEqual(errors, [])
   console.log('Mobile direct chat and rotation passed. All Google and YouTube requests were intercepted.')
 } finally {

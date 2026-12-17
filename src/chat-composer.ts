@@ -242,19 +242,16 @@ export function createComposer(videoId: string, audience: AudienceChat, panel: H
   }
   function prepare() {
     if (busy) return
-    const entry = entryAuthorization.session
+    const entry = entryAuthorization.take(videoId)
     if (entry) {
-      delete entryAuthorization.session
-      if (entry.expires > Date.now()) {
-        grant = entry
-        window.clearTimeout(timer)
-        timer = window.setTimeout(expire, entry.expires - Date.now())
-        name = ''
-        target = undefined
-        stopFeed()
-        void run('確認直播中…', check)
-        return
-      }
+      grant = entry
+      window.clearTimeout(timer)
+      timer = window.setTimeout(expire, entry.expires - Date.now())
+      name = ''
+      target = undefined
+      stopFeed()
+      void run('確認直播中…', check)
+      return
     }
     if (sdk) return
     void run('載入 Google 登入…', async () => {

@@ -32,7 +32,55 @@ export class ChatError extends Error {}
 export type GrantSession = { token: string; expires: number }
 export type ChatTarget = { chatId: string; channel: string; title: string }
 
-export const entryAuthorization: { session?: GrantSession } = {}
+// The entry form can close before the viewer opens chat. Keep its grant
+// for one handoff in this show only, including while Google's popup is open.
+class EntryAuthorization {
+  private videoId = ''
+  private generation = 0
+  private session?: GrantSession
+  private timer?: number
+
+  private clear() {
+    this.generation++
+    window.clearTimeout(this.timer)
+    this.session = undefined
+  }
+
+  switchVideo(videoId: string) {
+    if (this.videoId === videoId) return false
+    this.videoId = videoId
+    this.clear()
+    return true
+  }
+
+  async request(identity: Identity, onExpiry: () => void) {
+    this.clear()
+    const generation = this.generation
+    try {
+      const session = await authorize(identity)
+      // Going A → B → A must also invalidate a late callback from A.
+      if (generation !== this.generation) return false
+      this.session = session
+      this.timer = window.setTimeout(() => {
+        this.clear()
+        onExpiry()
+      }, Math.max(0, session.expires - Date.now()))
+      return true
+    } catch (error) {
+      if (generation !== this.generation) return false
+      throw error
+    }
+  }
+
+  take(videoId: string) {
+    if (this.videoId !== videoId || !this.session) return
+    const session = this.session
+    this.clear()
+    // Background tabs can delay a timer beyond the actual expiry.
+    if (session.expires > Date.now()) return session
+  }
+}
+export const entryAuthorization = new EntryAuthorization()
 
 let sdk: Promise<Identity> | undefined
 export function loadIdentity() {
