@@ -573,6 +573,67 @@ async function landscapePlayer() {
   assert.equal(await page.getAttribute('#playback', 'data-state'), 'playing')
   await page.close()
 }
+async function penlightSwing() {
+  const page = await visit(926, 428, true, '#88dUBcRyO8w')
+  await observeStage(page)
+  const samples = await page.evaluate(() => {
+    const { renderer, camera, crowd, canvas } = window.studioView
+    renderer.setAnimationLoop(null)
+    // Read the WebGL pixels behind the iframe. Exclude the wider soft halos.
+    const [body, arm, other] = crowd.root.children
+    for (const mesh of crowd.root.children) mesh.visible = !mesh.material.defines.BLOOM
+    const { index, attributes, drawRange } = arm.geometry
+    const grip = drawRange.count
+    const tube = (i) => attributes.part.getX(i) === 4
+    const start = index.array.findIndex(tube)
+    const count = index.array.filter(tube).length
+    renderer.setClearColor(0)
+    const gl = renderer.getContext()
+    const screen = document.querySelector('#ytstage').getBoundingClientRect()
+    const box = canvas.getBoundingClientRect()
+    const x = Math.round((screen.left - box.left) * canvas.width / box.width)
+    const width = Math.round(screen.width * canvas.width / box.width)
+    const bottom = Math.round((box.bottom - screen.bottom) * canvas.height / box.height)
+    const pixels = new Uint8Array(width * canvas.height * 4)
+    const uniforms = arm.material.uniforms
+    uniforms.calm.value = 1
+    return Array.from({ length: 8 }, (_, step) => {
+      uniforms.beat.value = step / 4
+      // First measure both sticks alone, even if another fan hides a tip.
+      body.visible = false
+      for (const mesh of [arm, other]) mesh.geometry.setDrawRange(start, count)
+      renderer.render(crowd.root, camera)
+      gl.readPixels(x, 0, width, canvas.height, gl.RGBA, gl.UNSIGNED_BYTE, pixels)
+      let columns = 0, gap = 0, highest = -1
+      for (let col = 0; col < width; col++) {
+        for (let y = canvas.height - 1; y >= 0; y--) {
+          if (!pixels[(y * width + col) * 4 + 2]) continue
+          highest = Math.max(highest, y)
+          gap += bottom - y
+          columns++
+          break
+        }
+      }
+      // Restore heads and arms to measure the lights actually visible
+      // between them in the lower seating area, away from the stage rim.
+      body.visible = true
+      for (const mesh of [arm, other]) mesh.geometry.setDrawRange(0, grip)
+      renderer.render(crowd.root, camera)
+      const height = Math.floor(bottom * 0.4)
+      gl.readPixels(x, Math.floor(bottom * 0.18), width, height, gl.RGBA, gl.UNSIGNED_BYTE, pixels)
+      let lit = 0
+      for (let i = 0; i < width * height * 4; i += 4) {
+        if (Math.max(pixels[i], pixels[i + 1], pixels[i + 2]) > 145) lit++
+      }
+      return { clear: highest < bottom, visible: columns > width / 2, gap: gap / columns, lit: lit / (width * height) }
+    })
+  })
+  await page.close()
+  assert.ok(samples.every((s) => s.visible && s.clear), 'the tubes stay visible below the player throughout the swing')
+  assert.ok(samples.every((s) => s.lit > 0.18), 'the middle and back stay filled with lights throughout the swing')
+  const [left, , across, , right, , back] = samples.map((s) => s.gap)
+  assert.ok(Math.max(across, back) < Math.min(left, right), 'both sweeps crest between the turnarounds')
+}
 async function quietPhone() {
   const page = await visit(390, 844, true, '')
   assert.match(await page.getAttribute('#ytstage', 'src'), /embed\/88dUBcRyO8w/)
@@ -1509,6 +1570,7 @@ try {
   await personalPlaylist(visit, mockPlayer)
   await beatIdle()
   await landscapePlayer()
+  await penlightSwing()
   await quietPhone()
   await firstVisitTips()
   await sidewaysTips()

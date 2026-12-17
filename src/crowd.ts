@@ -8,6 +8,9 @@ import { audienceLight, houseUniforms, type houseBeams } from './house-beams.ts'
 
 type Ring = [height: number, width: number, depth?: number, z?: number]
 const tubeRadius = 0.03
+const firstRowZ = 5.33
+const rowCount = 33
+const rowPitch = 17.5 / (rowCount - 1)
 
 // The face and hair are lofted around each spectator's vertical axis. Heads
 // are narrower than the 0.6 m seat pitch with room for a raised arm beside them.
@@ -84,7 +87,7 @@ function silhouette(arm: boolean) {
     }
     loft(2, 13, hairRings)
   } else {
-    // Mirror the same arm at the other shoulder during applause.
+    // Mirror the same arm for two-stick fans and for applause.
     loft(0, 7, [
       [-0.084, 0.009],
       [-0.03, 0.067],
@@ -180,6 +183,9 @@ const pose = /* glsl */ `
   uniform float calm;
   uniform float sideSeating;
   uniform float screenHalfWidth;
+  #ifdef SECOND
+    uniform int pairedCount;
+  #endif
   attribute vec4 seat;
   attribute vec4 traits;
   attribute vec4 stick;
@@ -230,20 +236,14 @@ const pose = /* glsl */ `
       return acos(clamp((a-give)/max(.0001,length(vec2(a,joint.y))),-1.,1.)) - atan(joint.y,a);
     }
 
-    // Raise the arm about its shoulder, away from one neighbour, until the
-    // elbow, wrist, hand and light stick stay on this side of the halfway plane.
-    mat3 keepLane(mat3 turn, vec2 offset, vec3 base, vec3 elbow, vec3 wrist, vec3 hand,
-                  vec3 grip, vec3 tip, float handRadius, float weight) {
+    // Keep the elbow clear of neighbouring heads. The forearm and light
+    // sweep above them, so they need not fit between the seat centres.
+    mat3 keepLane(mat3 turn, vec2 offset, vec3 base, vec3 elbow, float weight) {
       float spacing = length(offset);
       if (spacing < .01 || weight <= 0.) return turn;
       vec3 normal = vec3(offset.x, 0., offset.y) / spacing;
-      float limit = .5*spacing - .01 - dot(normal, base);
-      float angle = max(max(clearance(normal, limit-.0595, turn*elbow),
-                            clearance(normal, limit-.0468, turn*wrist)),
-                        max(clearance(normal, limit-handRadius, turn*hand),
-                            max(clearance(normal, limit-.03, turn*grip),
-                                clearance(normal, limit-.03, turn*tip))));
-      angle = min(angle, 1.3) * weight;
+      float limit = .5*spacing - .01 - .0595 - dot(normal, base);
+      float angle = min(clearance(normal, limit, turn*elbow), 1.3) * weight;
       if (angle <= 0.) return turn;
       vec3 up = vec3(0.,1.,0.);
       mat3 basis = mat3(normal, up, cross(normal, up));
@@ -258,6 +258,9 @@ const pose = /* glsl */ `
     float side = traits.z;
     #ifdef SECOND
       side = -side;
+      bool holding = gl_InstanceID < pairedCount;
+    #else
+      const bool holding = true;
     #endif
     float age = seconds - action.x;
     float cheer = (1.-smoothstep(.25, 1.75, age)) * step(0., age);
@@ -276,12 +279,6 @@ const pose = /* glsl */ `
         return;
       }
     #endif
-    #ifdef SECOND
-      if (palms<=0.) {
-        gl_Position = vec4(2.,2.,2.,1.);
-        return;
-      }
-    #endif
     // Light travels from the stage towards the back of the room over four
     // beats. Neighbouring rows raise their arms together with individual lag.
     float delay = .43*seat.z + .18*abs(seat.x);
@@ -289,12 +286,12 @@ const pose = /* glsl */ `
     float crest = front*front*front*movement;
     // All rows turn together. The back reacts a few hundredths of a
     // beat later. The four-beat light ripple is independent of the arms.
-    float lag = (.045 + .007*seat.z + .065*s + .027*sin(seat.x*.55)) * (1.-.53*follow.x);
+    float lag = (.022 + .003*seat.z + .018*s) * (1.-.53*follow.x);
     float phase = beat*3.14159 - lag;
     float pulse = cos(phase*2.);
     // Measure travel through the visible rows, from the viewer to the
-    // first row at z=5.33, so the wave reaches the stage from every seat.
-    float rowDepth = clamp((cameraPosition.z-seat.z)/max(5.,cameraPosition.z-5.33),0.,1.);
+    // first row, so the wave reaches the stage from every seat.
+    float rowDepth = clamp((cameraPosition.z-seat.z)/max(5.,cameraPosition.z-${firstRowZ}),0.,1.);
     float flank = min(1.,abs(seat.x-cameraPosition.x)*.095);
     float ripple = 0.;
     float blush = 0.;
@@ -309,7 +306,7 @@ const pose = /* glsl */ `
             + smoothstep(.29,.48,t)*(1.-smoothstep(.48,.87,t));
     }
     float lift = (.225*ripple + .035*blush + .061*reactions.z)*(1.-.26*calm);
-    float bounce = movement * (.017*pulse + (.026+.025*energy)*crest + .05*follow.y + .055*cheer + lift);
+    float bounce = movement * (-.012*pulse + (.026+.025*energy)*crest + .05*follow.y + .055*cheer + lift);
     vec3 origin = seat.xyz + vec3(-(.025+.018*r)*cos(phase)*movement, bounce, 0.);
     // On short, wide displays the stage reaches the bottom edge. Bank the
     // side sections up and leave the middle aisle below the curved deck.
@@ -337,23 +334,26 @@ const pose = /* glsl */ `
     if(stick.w<=1.) tint=mix(tint,vec3(.14,.77,1.),.82*ripple);
     // Members send their actual colour, even when their playback differs.
     if(stick.w<=1.) {
-      float row = floor((seat.z - 5.33) / .7 + .5);
-      tint = waveTint(tint, mix(vec3(.20,.55,1.),vec3(.68,.35,1.),s), row / 25.);
+      float row = floor((seat.z - ${firstRowZ}) / ${rowPitch} + .5);
+      tint = waveTint(tint, mix(vec3(.20,.55,1.),vec3(.68,.35,1.),s), row / ${rowCount - 1}.);
     }
-    float lamp = 1.-smoothstep(.0,.8,palms);
+    const float folded = .8;
+    float lamp = 1.-smoothstep(0.,folded,palms);
     lightTint = tint * (stick.w*brightness + .41*cheer)*lamp;
 
     #ifdef ARM
       // Compensate for the mirrored arm mesh so both hands swing in
       // the same world direction. Vary reach and grip, never tempo.
-      float sway = side*cos(phase)*(.85+.15*s)*(1.-.22*calm)*(1.-.7*ripple);
-      float lean = sin(phase+.06*s);
+      float sway = side*cos(phase)*(.94+.06*s)*(1.-.22*calm)*(1.-.7*ripple);
+      float lean = sin(phase);
+      // The tip crests at the centre and eases down at both turnarounds.
+      float arc = .5 + .5*pulse;
       float accent = cheer * movement * sin(beat*6.283 + action.y*1.57);
-      float raised = (1.-cheer*movement*.78) * (.53 - .09*pulse + .61*pow(r,4.) - .16*crest - .14*hit - lift*1.6);
+      float raised = (1.-cheer*movement*.78) * (.51 + .04*arc + .52*pow(r,4.) - .16*crest - .14*hit - lift*1.6);
       // Shoulder, elbow and wrist angles in front and side elevation.
       vec3 swing = vec3(-.17 + .15*sway - s*.16, .14 + .27*sway - .07*s,
-                        .06 + sway*(.32 + .18*s) + .07*side*lean + accent*.32);
-      vec3 tilt = vec3(raised*.55-.12, -raised*.96 + .05*lean, -.20 - raised*.45 + .26*lean);
+                        .03 + sway*(.38 + .07*s) + .035*side*lean + accent*.32);
+      vec3 tilt = vec3(raised*.83-.21, -raised*.96 + .05*lean, -.20 - raised*.45 + .08*lean);
       float len = .46 + .136*s + .095*step(1.01,stick.w);
       vec3 base = vec3(.2,-.441,.0);
       // Fans on the wings can reach higher. Project each shoulder through
@@ -369,21 +369,31 @@ const pose = /* glsl */ `
       if (subjective > .5) {
         float dist = max(.1,cameraPosition.z - origin.z);
         float close = 1.-smoothstep(1.3,4.0,dist);
-        float upstroke = .5 + .5*pulse;
-        float reach = mix(.36,.12,sideSeat) + close*.14 - .12*upstroke - .073*hit;
+        float reach = mix(.33,.10,sideSeat) + close*.14 - .073*hit;
+        // Bring nearby grips over their own seats so neighbours don't
+        // stack both lights in the same gap when they swing together.
+        swing.y += close*(.32+.12*s);
         len = mix(.405,.485,sideSeat) + s*.079;
         tilt = vec3(-.18 - reach*1.65 - .35*raised, -.14 - .47*raised-.24*reach, -.13 - .31*raised);
-        swing.z = .05+sway*(.34+.17*s)+.075*side*lean+accent*.24;
+        swing.z = .025+sway*(.39+.07*s)+.035*side*lean+accent*.24;
       }
       // Fan out from the viewer at the crest, then rejoin the current beat.
       float fan = side*ripple*(1.-.25*calm)*clamp((seat.x-cameraPosition.x)*.55,-1.,1.);
       swing.yz -= vec2(.16,.33)*fan;
       #ifdef SECOND
-        // The free hand waits in front of the collar, turned towards the chin.
-        swing = vec3(-.04,.25,0.);
-        tilt = vec3(-2.97,-.36,-.22);
-        lamp = 0.;
-        lightTint = vec3(0.);
+        if (holding) {
+          // Tuck the other elbow down. The second light sweeps in the
+          // same direction at head height, below the raised lights.
+          swing.xy = vec2(.09 + .06*sway, .16*sway - .10*s);
+          float nearLift = 1.-smoothstep(.8,2.6,cameraPosition.z-seat.z);
+          tilt = vec3(-2.50 + .52*r + .58*nearLift + .18*lift, -.09, -.18 + .05*lean);
+        } else {
+          // The free hand waits in front of the collar, turned towards the chin.
+          swing = vec3(-.04,.25,0.);
+          tilt = vec3(-2.97,-.36,-.22);
+          lamp = 0.;
+          lightTint = vec3(0.);
+        }
       #endif
       float gap = 0.;
       if (palms > 0.) {
@@ -413,13 +423,13 @@ const pose = /* glsl */ `
           // The free hand rises past the shoulder within a row of tightly
           // packed seats: narrow it first, then draw the elbow in and the
           // forearm back as it passes, between the two heads in front.
-          together = smoothstep(0.,.4,palms);
+          if (!holding) together = smoothstep(0.,.4,palms);
         #endif
         swing = mix(swing,vec3(asin(clamp((base.x-elbowX)/.4,-1.,1.)),
                                asin(clamp((elbowX-reach)/.4,-1.,1.)),.052-.19*gap),together);
         tilt = mix(tilt,vec3(clapLean,-.10,-.14-.11*s),palms);
         #ifdef SECOND
-          float rise = 4.*palms*(1.-palms);
+          float rise = holding ? 0. : 4.*palms*(1.-palms);
           swing.xy += vec2(.4,-.4)*rise;
           tilt.y += .6*rise;
         #endif
@@ -429,6 +439,22 @@ const pose = /* glsl */ `
       vec3 upper = vec3(0.,.4,0.);
       upper.xy = shoulder * upper.xy;
       upper.yz = bend * upper.yz;
+      // Correct the upper arm first. The elbow carries the wrist along,
+      // without rotating the stick away from the shared beat.
+      mat3 lane = mat3(1.);
+      #ifndef SECOND
+      vec2 armFrame = vec2(side, 1.);
+      vec4 besideArm = side > 0. ? beside : beside.zwxy;
+      vec4 aheadArm = side > 0. ? ahead : ahead.zwxy;
+      vec4 behindArm = side > 0. ? behind : behind.zwxy;
+      lane = keepLane(lane, aheadArm.xy*armFrame, base, upper, 1.-palms);
+      lane = keepLane(lane, aheadArm.zw*armFrame, base, upper, 1.-palms);
+      lane = keepLane(lane, behindArm.xy*armFrame, base, upper, 1.-palms);
+      lane = keepLane(lane, behindArm.zw*armFrame, base, upper, 1.-palms);
+      lane = keepLane(lane, besideArm.xy*armFrame, base, upper, 1.-palms);
+      lane = keepLane(lane, besideArm.zw*armFrame, base, upper, 1.-palms);
+      upper = lane * upper;
+      #endif
       vec3 lower = vec3(0.,.4,0.);
       lower.xy = elbow * lower.xy;
       lower.yz = fore * lower.yz;
@@ -446,7 +472,8 @@ const pose = /* glsl */ `
           p.yz = bend*p.yz;
           n.xy = shoulder*n.xy;
           n.yz = bend*n.yz;
-          p += base;
+          p = base + lane*p;
+          n = lane*n;
         } else if (position.y < .80 && part<2.5) {
           p.y -= .4;
           p.xy = elbow*p.xy;
@@ -481,14 +508,14 @@ const pose = /* glsl */ `
       // entire arm about its shoulder before the tip crosses that plane.
       // Both opaque geometry and the light halo use the same rigid pose.
       mat3 turn = mat3(1.);
-      if (lamp > 0. && depth > 0. && edge < 1.85) {
+      if (holding && palms < 1. && depth > 0. && edge < 1.85) {
         float k = smoothstep(-.34,.51,edge);
         float corner = sign(line) * screenHalfWidth;
         vec3 inward = vec3(-sign(line)*k, 1.-k, 0.);
         inward.z = (inward.x*(corner-cameraPosition.x) - inward.y*cameraPosition.y) / cameraPosition.z;
         inward = normalize(inward);
         float room = dot(inward,vec3(corner,0.,0.)-pivot)/seat.w;
-        float clearance = .04 + .06*r + .054*raised;
+        float clearance = .052 + .045*r + .036*max(0.,raised) + .055*arc;
         inward.xz = rot(-traits.w) * inward.xz;
         inward.x *= side;
         vec3 tip = upper + lower + v*(.1+(.1+len)*lamp);
@@ -500,7 +527,8 @@ const pose = /* glsl */ `
           tangent /= span;
           // Ease into the turn, with no stop or stretch at the apex.
           float offset = over >= .12 ? over : (over+.12)*(over+.12)/.48;
-          float target = height - offset*lamp;
+          // Keep the tip clear until it has folded away, then ease into the clap.
+          float target = height - offset*(1.-smoothstep(folded,1.,palms));
           float radius2 = dot(tip,tip);
           float extension = sqrt(max(0.,radius2-target*target));
           float c = (height*target+span*extension)/radius2;
@@ -509,29 +537,6 @@ const pose = /* glsl */ `
           turn = basis * mat3(c,d,0., -d,c,0., 0.,0.,1.) * transpose(basis);
         }
       }
-      // Keep the elbow, hand and stick out of the neighbours' space ahead,
-      // behind and then beside, so no arm passes through a head or another
-      // arm. The clap above has already made room for both hands. The free
-      // hand starts below the shoulder, where a lift would swing it towards
-      // the neighbour, so it keeps to its own path.
-      #ifndef SECOND
-      vec3 wristJoint = upper + lower;
-      // Neighbour offsets in the arm's mirrored frame, the outer side first.
-      vec2 armFrame = vec2(side, 1.);
-      vec4 besideArm = side > 0. ? beside : beside.zwxy;
-      vec4 aheadArm = side > 0. ? ahead : ahead.zwxy;
-      vec4 behindArm = side > 0. ? behind : behind.zwxy;
-      vec3 handJoint = wristJoint + v*mix(.12,.2,palms);
-      vec3 gripJoint = wristJoint + v*(.1-.18*lamp);
-      vec3 tipJoint = wristJoint + v*(.1+(.1+len)*lamp);
-      float handRadius = mix(.0468,.0383,palms);
-      turn = keepLane(turn, aheadArm.xy*armFrame, base, upper, wristJoint, handJoint, gripJoint, tipJoint, handRadius, 1.-palms);
-      turn = keepLane(turn, aheadArm.zw*armFrame, base, upper, wristJoint, handJoint, gripJoint, tipJoint, handRadius, 1.-palms);
-      turn = keepLane(turn, behindArm.xy*armFrame, base, upper, wristJoint, handJoint, gripJoint, tipJoint, handRadius, 1.-palms);
-      turn = keepLane(turn, behindArm.zw*armFrame, base, upper, wristJoint, handJoint, gripJoint, tipJoint, handRadius, 1.-palms);
-      turn = keepLane(turn, besideArm.xy*armFrame, base, upper, wristJoint, handJoint, gripJoint, tipJoint, handRadius, 1.-palms);
-      turn = keepLane(turn, besideArm.zw*armFrame, base, upper, wristJoint, handJoint, gripJoint, tipJoint, handRadius, 1.-palms);
-      #endif
       p = base + turn*(p-base);
       v = turn*v;
       n = turn*n;
@@ -783,15 +788,17 @@ export function audienceLayout() {
   let state = 574829
   const rand = () => (state = (Math.imul(1664525, state) + 1013904223) >>> 0) / 4294967296
   const rows: Spectator[][] = []
-  for (let row = 0; row < 26; row++) {
+  for (let row = 0; row < rowCount; row++) {
     const line: Spectator[] = []
     rows.push(line)
     for (let col = -36; col <= 36; col++) {
       const x = (col + 0.5 * (row % 2)) * 0.606 + (rand() - 0.5) * 0.159
       const stature = (rand() - 0.5) * 0.092
-      const z = 5.33 + row * 0.7 + (rand() - 0.5) * 0.19
-      // A shallow rake lets the spectator see between the heads in the next row.
-      const y = -1.13 + stature + (row - 13) * 0.025
+      // Fit more staggered rows into the same floor and keep its slope.
+      // Even with jitter the next row must clear the viewer's 42 cm cutoff.
+      const depth = row * rowPitch
+      const z = firstRowZ + depth + (rand() - 0.5) * 0.105
+      const y = -1.455 + stature + depth / 28
       const scale = 0.936 + 0.123 * rand()
       const r = rand()
       const s = rand()
@@ -865,6 +872,7 @@ export function createCrowd(house: ReturnType<typeof houseBeams>) {
     starAge: { value: 5 },
     sideSeating: { value: 0 },
     screenHalfWidth: { value: 8 },
+    pairedCount: { value: 0 },
     houseLights: { value: 0 },
     glare: { value: new THREE.Vector3() },
   }
@@ -917,7 +925,7 @@ export function createCrowd(house: ReturnType<typeof houseBeams>) {
   }
   const passes: THREE.InstancedBufferGeometry[] = []
 
-  function batch(source: THREE.BufferGeometry, pass: 'body' | 'arm' | 'second' | 'halo' | 'lights') {
+  function batch(source: THREE.BufferGeometry, pass: 'body' | 'arm' | 'halo' | 'lights', second = false) {
     const arm = pass !== 'body'
     const halo = pass === 'halo'
     const lights = pass === 'lights'
@@ -934,7 +942,7 @@ export function createCrowd(house: ReturnType<typeof houseBeams>) {
         ...(arm && { ARM: 1 }),
         ...((halo || lights) && { BLOOM: 1 }),
         ...(lights && { AUDIENCE_LIGHT: 1 }),
-        ...(pass === 'second' && { SECOND: 1 }),
+        ...(second && { SECOND: 1 }),
       },
       side: arm ? THREE.DoubleSide : THREE.FrontSide,
       transparent: halo || lights,
@@ -956,9 +964,10 @@ export function createCrowd(house: ReturnType<typeof houseBeams>) {
   batch(silhouette(false), 'body')
   const arm = silhouette(true)
   const firstArm = batch(arm, 'arm')
-  const secondArm = batch(arm, 'second')
-  secondArm.visible = false
-  const glow = batch(new THREE.PlaneGeometry(2, 2), 'halo')
+  const secondArm = batch(arm, 'arm', true)
+  const plane = new THREE.PlaneGeometry(2, 2)
+  const glow = batch(plane, 'halo')
+  const secondGlow = batch(plane, 'halo', true)
   const flashes = batch(new THREE.PlaneGeometry(2, 2), 'lights')
   flashes.name = 'audience-lights'
   flashes.renderOrder = 1
@@ -968,6 +977,7 @@ export function createCrowd(house: ReturnType<typeof houseBeams>) {
   const projected = new THREE.Vector3()
   const viewerSeats = new Set(seats)
   const previous = new THREE.Frustum()
+  const singles = new Uint32Array(heads.length)
   let eye: THREE.Vector3
   let dirty = true
   let hiddenSeat = -1
@@ -999,15 +1009,22 @@ export function createCrowd(house: ReturnType<typeof houseBeams>) {
     }
     const radius = uniforms.sideSeating.value ? 4.2 : 2.05
     let count = 0
+    let singleCount = 0
     for (let i = 0; i < heads.length; i++) {
       if (hiddenSeat === i) continue
       if (hiddenSeat >= 0 && heads[i].z > heads[hiddenSeat].z - 0.42) continue
       // Include the sweep of the arm and the glow beyond the tip.
       if (camera && frustum.planes.some((plane) => plane.distanceToPoint(heads[i]) < -radius)) continue
-      buffer.array.set(records[i], count * stride)
-      count++
+      // Pack nearby two-stick fans first so their second arm and halo
+      // reuse the same buffer. A real guest always keeps one stick.
+      if (camera && camera.position.z - heads[i].z < 8 && layout[i].r < 0.9 && records[i][11] <= 1)
+        buffer.array.set(records[i], count++ * stride)
+      else singles[singleCount++] = i
     }
+    uniforms.pairedCount.value = count
+    for (let i = 0; i < singleCount; i++) buffer.array.set(records[singles[i]], count++ * stride)
     for (const geo of passes) geo.instanceCount = count
+    secondGlow.geometry.instanceCount = uniforms.pairedCount.value
     buffer.needsUpdate = true
     dirty = false
   }
@@ -1060,10 +1077,12 @@ export function createCrowd(house: ReturnType<typeof houseBeams>) {
       uniforms.houseLights.value = lights.house
       uniforms.glare.value.copy(lights.glare)
       flashes.visible = !reduced && (lights.reactions.y > 0 || lights.clapAge < 0.59 || lights.burstAge < 2.3)
-      secondArm.visible = uniforms.applause.value > 0 || uniforms.handClap.value.x > 0
-      firstArm.geometry.setDrawRange(0, secondArm.visible ? Infinity : arm.drawRange.count)
-      glow.visible = uniforms.applause.value < 0.8
       updateVisible(camera)
+      const clapping = uniforms.applause.value > 0 || uniforms.handClap.value.x > 0
+      secondArm.geometry.instanceCount = clapping ? firstArm.geometry.instanceCount : uniforms.pairedCount.value
+      firstArm.geometry.setDrawRange(0, clapping ? Infinity : arm.drawRange.count)
+      secondArm.geometry.setDrawRange(0, firstArm.geometry.drawRange.count)
+      glow.visible = secondGlow.visible = uniforms.applause.value < 0.8
     },
     setViewer(seat: number | null) {
       const index = seat ? seats[seat - 1] : -1

@@ -1,11 +1,68 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { PerspectiveCamera } from 'three'
 import { audienceLayout, createCrowd } from '../src/crowd.ts'
 import { houseBeams } from '../src/house-beams.ts'
 import { ShowLights } from '../src/cues.ts'
 
 const layout = audienceLayout()
 const rows = Map.groupBy(layout, (seat) => seat.row)
+
+test('The denser floor keeps the row directly in front of every viewer visible', () => {
+  const crowd = createCrowd(houseBeams(new ShowLights()))
+  const arm = crowd.root.children[1].geometry
+  assert.ok(rows.size >= 33)
+  for (const number of [1, 32, 120, 240]) {
+    const viewer = crowd.getPosition(number)
+    const { row } = layout.find((p) => p.x === viewer.x && p.z === viewer.z)
+    crowd.setViewer(number)
+    crowd.update(0, new ShowLights(), false, undefined, 8)
+    assert.equal(arm.instanceCount, layout.filter((p) => p.row < row).length)
+    const near = layout.filter((p) => p.z < viewer.z && p.row < row && viewer.z - p.z < 2.4)
+    assert.ok(new Set(near.map((p) => p.row)).size >= 4, 'four waving rows within 2.4 metres')
+  }
+})
+
+test('Two-stick fans share their colour, free both hands for applause and yield to real guests', () => {
+  const lights = new ShowLights()
+  const crowd = createCrowd(houseBeams(lights))
+  const [, arm, other, glow, otherGlow] = crowd.root.children
+  const camera = new PerspectiveCamera(70, 2, 0.12, 90)
+  camera.position.set(0, 1, 19)
+  const draw = () => crowd.update(0, lights, false, camera, 8)
+  draw()
+  const count = other.geometry.instanceCount
+  const grip = arm.geometry.drawRange.count
+  assert.ok(count > 0 && count < arm.geometry.instanceCount)
+  assert.equal(otherGlow.geometry.instanceCount, count)
+  for (const mesh of [other, glow, otherGlow]) {
+    assert.equal(mesh.geometry.attributes.stick, arm.geometry.attributes.stick)
+  }
+
+  // The camera doesn't move, so clapping must also work with a cached frustum.
+  lights.applause = 1
+  draw()
+  assert.equal(other.geometry.instanceCount, arm.geometry.instanceCount)
+  assert.ok(other.geometry.drawRange.count > grip)
+  assert.ok(!glow.visible && !otherGlow.visible)
+  lights.applause = 0
+  draw()
+  assert.equal(other.geometry.instanceCount, count)
+  assert.equal(other.geometry.drawRange.count, grip)
+  assert.ok(glow.visible && otherGlow.visible)
+
+  crowd.setMembers(Array.from({ length: 12 }, (_, i) => ({ seat: i + 1, color: '#73f7ce' })))
+  draw()
+  const { stick } = arm.geometry.attributes
+  assert.ok(other.geometry.instanceCount < count)
+  let members = 0
+  for (let i = 0; i < arm.geometry.instanceCount; i++) {
+    if (stick.getW(i) <= 1) continue
+    assert.ok(i >= other.geometry.instanceCount)
+    members++
+  }
+  assert.equal(members, 12)
+})
 
 // The offset from one seat to another, in the first seat's own turned and scaled frame.
 function local(from, to) {
