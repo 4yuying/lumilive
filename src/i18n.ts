@@ -139,6 +139,11 @@ const translations = new Map<string, [string, string, string]>(
     跳到下一支影片: ['次の動画に進む', 'Skip to next video', '다음 영상으로 건너뛰기'],
     從頭播: ['最初から', 'Start over', '처음부터'],
     從影片開頭播放: ['動画の最初から再生', 'Play from the beginning of the video', '영상 처음부터 재생'],
+    '指定時間無法播放，改從影片開頭播放。': [
+      '指定した位置から再生できないため、動画の最初から再生します。',
+      'Couldn’t play from the selected time. Starting from the beginning.',
+      '지정한 시간부터 재생할 수 없어 영상 처음부터 재생합니다.',
+    ],
     '播放中斷，請重試或點 YouTube 接著看。': [
       '再生が中断されました。再試行するか、YouTube で続きをご覧ください。',
       'Playback stopped. Retry or select YouTube to keep watching.',

@@ -231,6 +231,7 @@ export class StagePlayer {
   private errorCode?: number
   private resume = false
   private played = false
+  private presetStart?: 'cued' | 'requested'
   private pendingSeek?: { target: number; deadline: number }
   private start = 0
   // A replay can select the same object. A title edit can replace it
@@ -265,9 +266,19 @@ export class StagePlayer {
     document.head.append(script)
   }
 
+  // Only the built-in recordings with a preset offset get a second try.
+  // A shared clip or a manual seek must keep the viewer's chosen bounds.
+  private prepareStart(start: number, autoplay: boolean) {
+    const preset =
+      start > 0 && !this.song.linked && !this.played &&
+      songs.some((song) => song.id === this.song.id && song.start === start)
+    this.presetStart = preset ? (autoplay ? 'requested' : 'cued') : undefined
+  }
+
   private embed(start = this.song.start) {
     this.captionsDismissed = false
     this.start = start
+    this.prepareStart(start, this.resume)
     this.pendingSeek = undefined
     const frame = document.createElement('iframe')
     frame.id = 'ytstage'
@@ -300,8 +311,14 @@ export class StagePlayer {
     if (this.state === state) return
     // Replay from the native iframe can go straight back to buffering.
     if (this.state === 'ended' && (state === 'buffering' || state === 'playing')) this.selection++
+    if (state === 'paused' && this.state === 'buffering' && this.presetStart) this.presetStart = 'cued'
     this.state = state
-    if (state === 'playing') this.played = true
+    if (state === 'playing') {
+      this.played = true
+      this.presetStart = undefined
+    }
+    // A tap on YouTube's own play button bypasses toggle().
+    if (state === 'buffering' && this.presetStart) this.presetStart = 'requested'
     this.onStatus?.()
     this.onPlayback?.(state === 'playing')
     if (state === 'ended' && this.played) {
@@ -366,11 +383,19 @@ export class StagePlayer {
         },
         onAutoplayBlocked: () => {
           if (generation !== this.generation) return
+          if (this.presetStart) this.presetStart = 'cued'
           this.status('blocked')
           this.message(t('請再按一次左下角的播放鍵。'))
         },
         onError: (e) => {
           if (generation !== this.generation || this.state === 'error') return
+          if (e.data === 5 && this.presetStart === 'requested') {
+            // Rebuild without start/end before continuous playback can skip
+            // this song. A zero start cannot trigger another automatic retry.
+            this.message(t('指定時間無法播放，改從影片開頭播放。'))
+            this.playFromBeginning()
+            return
+          }
           this.errorCode = e.data
           this.status('error')
           console.warn('YT error', e.data)
@@ -394,11 +419,16 @@ export class StagePlayer {
       return
     }
     if (!this.ready || !this.player) return
-    if (this.state === 'playing' || this.state === 'buffering') this.player.pauseVideo()
-    else if (this.state === 'ended') {
+    if (this.state === 'playing' || this.state === 'buffering') {
+      if (this.presetStart) this.presetStart = 'cued'
+      this.player.pauseVideo()
+    } else if (this.state === 'ended') {
       this.selection++
       this.load()
-    } else this.player.playVideo()
+    } else {
+      if (this.presetStart) this.presetStart = 'requested'
+      this.player.playVideo()
+    }
   }
 
   get canStartOver() {
@@ -412,10 +442,13 @@ export class StagePlayer {
     return t('無法播放')
   }
 
-  // Some browsers can play a recording at 0 even if a direct seek failed.
-  // Only do this on request. The playlist, original link and excerpt survive.
   startOver() {
     if (!this.canStartOver) return
+    this.playFromBeginning()
+  }
+
+  // Change only this viewing. The playlist and original link keep their bounds.
+  private playFromBeginning() {
     this.selection++
     this.song = { ...this.song, start: 0, end: undefined }
     this.played = false
@@ -452,6 +485,7 @@ export class StagePlayer {
   private load() {
     this.captionsDismissed = false
     this.played = false
+    this.prepareStart(this.song.start, true)
     this.status('loading')
     this.expectPosition(this.song.start)
     this.player!.loadVideoById({
@@ -533,6 +567,7 @@ export class StagePlayer {
 
   seek(seconds: number) {
     if (!this.ready || !this.player || this.state === 'error' || !Number.isFinite(seconds)) return
+    this.presetStart = undefined
     const target = Math.max(this.lowerBound, Math.min(seconds, this.upperBound || seconds))
     if (this.state === 'ended') this.status('paused')
     this.expectPosition(target)

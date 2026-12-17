@@ -577,6 +577,73 @@ async function assertConcertSource(page, start = 0) {
   assert.equal(Number(source.searchParams.get('start')), start)
   assert.ok(!source.searchParams.has('end'), 'the concert keeps playing after IRIS OUT')
 }
+async function recordingStartRecovery() {
+  for (const [id, start] of [['qKUB-P6qfAU', 358], ['tIBG9ymUNFU', 3908], ['N6iEdW5cpzk', 5992]]) {
+    const page = await visit(844, 390, true, '#' + id)
+    await mockPlayer(page, 0)
+    const bookmark = page.url()
+    assert.equal(await page.evaluate(() => window.mockPlayer.seconds), start)
+    // Only the initial player fails. Its replacement must start on its own.
+    await page.evaluate(() => {
+      window.mockPlayer.playVideo = function () {
+        this.update(window.YT.PlayerState.BUFFERING)
+        this.fail(5)
+      }
+    })
+    await page.tap('#playback')
+    await page.waitForSelector('#playback[data-state="playing"]')
+    const source = new URL(await page.getAttribute('#ytstage', 'src'))
+    assert.equal(source.pathname, '/embed/' + id)
+    assert.ok(!source.searchParams.has('start') && !source.searchParams.has('end'))
+    assert.equal(await page.evaluate(() => window.mockPlayer.seconds), 0)
+    assert.equal(page.url(), bookmark)
+    assert.ok(await page.isHidden('#playback-error'))
+    await page.close()
+  }
+
+  // A failed cue must not start playback before the viewer presses play.
+  const idle = await visit(1024, 768, false, '#tIBG9ymUNFU')
+  await mockPlayer(idle, 0)
+  await idle.evaluate(() => window.mockPlayer.fail(5))
+  assert.equal(await idle.getAttribute('#playback', 'data-state'), 'error')
+  assert.equal(await idle.evaluate(() => window.mockPlayer.seconds), 3908)
+  await idle.close()
+
+  // Buffering after successful playback is not an initial seek failure.
+  const played = await visit(844, 390, true, '#qKUB-P6qfAU')
+  await mockPlayer(played, 0)
+  await played.tap('#playback')
+  await played.evaluate(() => {
+    window.mockPlayer.update(window.YT.PlayerState.BUFFERING)
+    window.mockPlayer.fail(5)
+  })
+  assert.ok(await played.isVisible('#from-start'))
+  assert.equal(await played.evaluate(() => window.mockPlayer.seconds), 358)
+  await played.close()
+
+  // Continuous playback should try the same recording before skipping it.
+  const page = await visit(844, 390, true, '#2nFCvxTjr-Q')
+  await mockPlayer(page, 0)
+  await page.tap('#playback')
+  await page.evaluate(() => {
+    window.YT.Player.prototype.playVideo = function () {
+      this.update(window.YT.PlayerState.BUFFERING)
+    }
+    window.mockPlayer.update(window.YT.PlayerState.ENDED)
+  })
+  await page.waitForFunction(() => window.loaded === 'qKUB-P6qfAU')
+  assert.equal(await page.evaluate(() => window.mockPlayer.seconds), 358)
+  await page.evaluate(() => window.mockPlayer.fail(5))
+  await page.waitForSelector('#ytstage[src*="/embed/qKUB-P6qfAU"]')
+  assert.equal(await page.evaluate(() => window.mockPlayer.seconds), 0)
+  assert.equal(await page.getAttribute('#playback', 'data-state'), 'buffering')
+  const retry = await page.locator('#ytstage').elementHandle()
+  await page.evaluate(() => window.mockPlayer.fail(5))
+  assert.equal(await page.getAttribute('#playback', 'data-state'), 'error')
+  assert.ok(await retry.evaluate((frame) => frame.isConnected), 'a second failure must not loop')
+  await page.waitForFunction(() => window.loaded === 'DD882w-CWFI')
+  await page.close()
+}
 async function concertChapters() {
   const page = await visit(1024, 768, false, '#E_DAFCbFGzs')
   await assertConcertSource(page)
@@ -1316,6 +1383,7 @@ try {
   await firstVisitTips()
   await sidewaysTips()
   await measuredTempo()
+  await recordingStartRecovery()
   await concertChapters()
   await weekendTenChapters()
   await debutChapters()
