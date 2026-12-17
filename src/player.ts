@@ -237,6 +237,8 @@ export class StagePlayer {
   private resume = false
   private played = false
   private presetStart?: 'cued' | 'requested'
+  private seekRecovery?: number
+  failedSeek?: number
   private pendingSeek?: { target: number; requested: number }
   private start = 0
   // A replay can select the same object. A title edit can replace it
@@ -301,6 +303,7 @@ export class StagePlayer {
   }
 
   private embed(start = this.song.start) {
+    this.seekRecovery = undefined
     this.clearAlignmentChecks()
     this.frameWidth = 0
     this.captionsDismissed = false
@@ -336,6 +339,7 @@ export class StagePlayer {
   }
 
   private status(state: StagePlayer['state']) {
+    if (state === 'paused' || state === 'ended' || state === 'blocked') this.seekRecovery = undefined
     if (this.state === state) return
     // Replay from the native iframe can go straight back to buffering.
     if (this.state === 'ended' && (state === 'buffering' || state === 'playing')) this.selection++
@@ -479,6 +483,20 @@ export class StagePlayer {
         },
         onError: (e) => {
           if (generation !== this.generation || this.state === 'error') return
+          const target = this.seekRecovery
+          this.seekRecovery = undefined
+          if (e.data === 5 && target !== undefined) {
+            // Replace the failed frame once. Its late state events must not
+            // interrupt the restart or trigger another automatic attempt.
+            this.failedSeek = target
+            this.message(t('指定時間無法播放，改從影片開頭播放。'))
+            this.selection++
+            this.setPosition(0)
+            this.played = false
+            this.resume = true
+            this.rebuild(0)
+            return
+          }
           if (e.data === 5 && this.presetStart === 'requested') {
             // Retry without start/end before continuous playback can skip
             // this song. A zero start cannot trigger another automatic retry.
@@ -610,6 +628,7 @@ export class StagePlayer {
   }
 
   change(song: Song) {
+    this.failedSeek = this.seekRecovery = undefined
     this.selection++
     const previousMinimal = this.minimal
     const rolling = this.state === 'ended' && this.player?.getPlayerState() === YT.PlayerState.PLAYING
@@ -670,6 +689,12 @@ export class StagePlayer {
     if (!this.ready || !this.player || this.state === 'error' || !Number.isFinite(seconds)) return
     this.presetStart = undefined
     const target = Math.max(this.lowerBound, Math.min(seconds, this.upperBound || seconds))
+    this.seekRecovery = this.song.id === '88dUBcRyO8w' && !this.song.linked &&
+      this.state === 'playing' && target >= 1 && target < this.upperBound ? target : undefined
+    if (this.failedSeek !== undefined) {
+      this.failedSeek = undefined
+      this.onStatus?.()
+    }
     if (this.state === 'ended') this.status('paused')
     this.expectPosition(target)
     this.player.seekTo(target, true)
@@ -731,6 +756,8 @@ export class StagePlayer {
         this.pendingSeek = undefined
       }
       // YouTube cancels endSeconds after seekTo. Keep the original clip bound.
+      if (this.seekRecovery !== undefined && position >= this.seekRecovery + 2)
+        this.seekRecovery = undefined
       if (this.song.end && position >= this.song.end && state === YT.PlayerState.PLAYING) {
         this.setPosition(this.song.end)
         this.status('ended')

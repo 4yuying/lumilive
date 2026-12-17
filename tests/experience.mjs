@@ -855,6 +855,26 @@ async function assertConcertSource(page, start = 0) {
   assert.ok(!source.searchParams.has('end'), 'the concert keeps playing after IRIS OUT')
 }
 async function recordingStartRecovery() {
+  const viral = await visit(390, 844, true, '#88dUBcRyO8w')
+  await mockPlayer(viral, 0)
+  await viral.tap('#playback')
+  await viral.evaluate(() => {
+    const slider = document.querySelector('#progress')
+    slider.value = '100'
+    slider.dispatchEvent(new Event('input'))
+    slider.dispatchEvent(new Event('change'))
+    const old = window.mockPlayer
+    old.update(window.YT.PlayerState.BUFFERING)
+    old.fail(5)
+    old.fail(5)
+  })
+  assert.equal(await viral.getAttribute('#playback', 'data-state'), 'playing')
+  assert.equal(await viral.evaluate(() => window.mockPlayer.seconds), 0)
+  assert.match(await viral.getAttribute('#artist', 'href'), /88dUBcRyO8w&t=100s$/)
+  await viral.evaluate(() => window.mockPlayer.fail(5))
+  assert.equal(await viral.getAttribute('#playback', 'data-state'), 'error')
+  await viral.close()
+
   for (const [id, start] of [['qKUB-P6qfAU', 358], ['tIBG9ymUNFU', 3908], ['N6iEdW5cpzk', 5992]]) {
     const page = await visit(844, 390, true, '#' + id)
     await mockPlayer(page, 0)

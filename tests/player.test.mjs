@@ -34,6 +34,7 @@ function setup(t, hash = '') {
           players.push(this)
           this.seconds = start()
           this.ready = () => events.onReady({ target: this })
+          this.fail = (data) => events.onError({ target: this, data })
           this.playVideo = () => events.onStateChange({ data: 1, target: this })
         }
         getCurrentTime() {
@@ -141,3 +142,22 @@ test('an unresponsive iframe can be replaced without loading the API twice', (t)
   players[1].ready()
   assert.equal(player.state, 'playing')
 })
+
+for (const scenario of ['paused', 'clip', 'restricted', 'advanced']) {
+  test('Princess Viral preserves the normal error controls when ' + scenario, (t) => {
+    const hash = scenario === 'clip' ? '#live/landscape/88dUBcRyO8w?t=50&end=150' : '#88dUBcRyO8w'
+    const { player, players, loadApi } = setup(t, hash)
+    loadApi()
+    players[0].ready()
+    if (scenario !== 'paused') player.toggle()
+    player.seek(100)
+    if (scenario === 'advanced') {
+      player.sampleTime()
+      players[0].seconds = 103
+      player.sampleTime()
+    }
+    players[0].fail(scenario === 'restricted' ? 150 : 5)
+    assert.equal(player.state, 'error')
+    assert.equal(player.failedSeek, undefined)
+  })
+}

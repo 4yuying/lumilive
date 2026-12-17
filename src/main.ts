@@ -156,8 +156,8 @@ const controlsBar = transport(player, !!venue)
 const guide = new Guide(el('#venue'), () => player.state === 'playing')
 const preshow = new Preshow()
 function updateArtist() {
-  const failed = player.state === 'error'
-  const at = failed ? Math.floor(player.position) : player.track.start
+  const failed = player.state === 'error' || player.failedSeek !== undefined
+  const at = failed ? Math.floor(player.failedSeek ?? player.position) : player.track.start
   const label = 'YouTube'
   artist.href = watch(player.song, at)
   artist.firstChild!.nodeValue = label + (failed && at ? ' ' + timestamp(at) : '') + ' '
