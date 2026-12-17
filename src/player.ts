@@ -227,6 +227,8 @@ export class StagePlayer {
   private player?: YT.Player
   private captionsDismissed = false
   private ready = false
+  private frameWidth = 0
+  private frameInset = 0
   private generation = 0
   private errorCode?: number
   private resume = false
@@ -276,6 +278,7 @@ export class StagePlayer {
   }
 
   private embed(start = this.song.start) {
+    this.frameWidth = 0
     this.captionsDismissed = false
     this.start = start
     this.prepareStart(start, this.resume)
@@ -347,8 +350,45 @@ export class StagePlayer {
 
   // Keep the native player dimensions in sync with the stage across
   // rotations. Never reload the iframe or seek just to change its size.
-  resize(width: number, height: number) {
-    if (this.ready && width && height) this.player?.setSize?.(width, height)
+  resize(width: number, height: number, inset = this.frameInset) {
+    // A large increase in width (e.g. closing a menu) can clamp the
+    // frame's scroll position. Small camera steps keep it intact.
+    const align = inset > 0 && (inset !== this.frameInset || width - this.frameWidth >= inset)
+    this.frameInset = inset
+    if (!this.ready || !width || !height) return
+    this.player?.setSize?.(width, height)
+    this.frameWidth = width
+    if (align) this.alignPlayer(width, inset)
+  }
+
+  // With viewport-fit=cover, iOS also gives the centred YouTube document
+  // the phone's side insets. Navigate to the player within that document
+  // so the browser scrolls past its padding without cropping the video.
+  private alignPlayer(width: number, inset: number) {
+    const frame = this.host.querySelector('iframe')
+    if (!frame?.contentWindow) return
+    const webkit = CSS.supports('-webkit-hyphens: none')
+    const { style } = this.host
+    const zoom = style.zoom
+    const measure = (size: number) => {
+      style.zoom = String(size / width)
+      void frame.offsetWidth
+    }
+    try {
+      // WebKit skips horizontal anchor scrolling if 32px are already
+      // visible. Resolve the anchor at one 16:9 unit, then restore layout
+      // in steps smaller than the trailing padding, all before paint.
+      if (webkit) measure(16)
+      frame.contentWindow.location.replace(frame.src + '#player')
+      if (!webkit) return
+      const step = Math.max(16, Math.floor(inset) - 2)
+      for (let size = 16 + step; size < width; size += step) measure(size)
+    } catch (error) {
+      // A browser that disallows frame navigation can still play inline.
+      if (!(error instanceof DOMException && error.name === 'SecurityError')) throw error
+    } finally {
+      style.zoom = zoom
+    }
   }
 
   private bind() {

@@ -7,7 +7,7 @@ export class PlayerLayout {
   private observer: ResizeObserver
   private bounds = ''
   onResize?: () => void
-  onPlayerSize?: (width: number, height: number) => void
+  onPlayerSize?: (width: number, height: number, inset: number) => void
   private header = document.querySelector('header')!
   private footer = document.querySelector('footer')!
   private transport = document.getElementById('transport')!
@@ -18,6 +18,7 @@ export class PlayerLayout {
   private menuEdge = 0
   private menuRight = 0
   private dockLeft = 0
+  private playerInset = 0
   private topInset = 0
   private bottomInset = 0
   private sideControls = false
@@ -47,6 +48,13 @@ export class PlayerLayout {
     // device safe areas, translated labels and open menus.
     const header = this.header
     const footer = this.footer
+    // A change to the phone's safe area can move the embedded content
+    // even when the screen and its projection stay exactly the same size.
+    const style = getComputedStyle(this.venue)
+    this.playerInset = Math.min(
+      parseFloat(style.getPropertyValue('--safe-left')),
+      parseFloat(style.getPropertyValue('--safe-right')),
+    ) || 0
     // Hiding the controls in place shouldn't jump the camera mid-song.
     if (!header.hidden || resized) {
       const gap = this.height < 370 ? 0 : 6
@@ -265,7 +273,7 @@ export class PlayerLayout {
       ? Math.round((h - height) * 0.24)
       : Math.max(minTop, Math.min(h - bottom - height, Math.round(h * aim - height * 0.5)))
     const centerY = top + height * 0.5
-    const bounds = `${width},${height},${left},${top}`
+    const bounds = `${width},${height},${left},${top},${this.playerInset}`
     if (bounds !== this.bounds) {
       this.bounds = bounds
       // Both layers use the same rounded edges, including in the WebGL fallback.
@@ -273,7 +281,7 @@ export class PlayerLayout {
       const box = { width: width + 'px', height: height + 'px', left: left + 'px', top: top + 'px' }
       Object.assign(this.screen.style, box)
       Object.assign(this.spill.style, box)
-      this.onPlayerSize?.(width, height)
+      this.onPlayerSize?.(width, height, this.playerInset)
     }
     const speakerInset = sideControls ? this.trayWidth : 0
     return { width, height, left, centerY, narrow, portrait, sideControls, speakerInset }

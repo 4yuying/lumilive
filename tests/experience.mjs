@@ -460,11 +460,74 @@ async function beatIdle() {
   assert.ok(await page.isHidden('footer'))
   await page.close()
 }
+async function landscapePlayer() {
+  const page = await visit(926, 428, true, '')
+  assert.match(await page.getAttribute('meta[name="viewport"]', 'content'), /\bviewport-fit=cover\b/)
+  // Reproduce the mobile embed's own padding in a separate origin. The
+  // iframe can be perfectly centred while the image inside is cut off.
+  let loads = 0
+  await page.route('https://www.youtube.com/embed/**', (route) => {
+    loads++
+    return route.fulfill({
+      contentType: 'text/html',
+      body: `<!doctype html><style>
+        html { overflow: hidden }
+        body { position: absolute; margin: 0; padding: 0 47px 21px; overflow: hidden }
+        body, #player { width: 100%; height: 100% }
+      </style><div id="player"></div>`,
+    })
+  })
+  await page.reload()
+  const frame = await (await page.locator('#ytstage').elementHandle()).contentFrame()
+  const video = frame.locator('#player')
+  const setInset = (size) => page.evaluate((value) => {
+    const style = document.documentElement.style
+    style.setProperty('--safe-left', value + 'px')
+    style.setProperty('--safe-right', value + 'px')
+    style.setProperty('--safe-bottom', '21px')
+  }, size)
+  await setInset(47)
+  assert.equal(await video.evaluate((el) => el.getBoundingClientRect().left), 47)
+  const history = await page.evaluate(() => window.history.length)
+  await mockPlayer(page, 30)
+  await page.tap('#playback')
+  async function checkVideo() {
+    await frame.waitForFunction(() => document.querySelector('#player').getBoundingClientRect().left === 0)
+    assert.deepEqual(await video.boundingBox(), await page.locator('#ytstage').boundingBox())
+  }
+  async function check(width, height, inset) {
+    await frame.evaluate((px) => { document.body.style.padding = '0 ' + px + 'px 21px' }, inset)
+    await setInset(inset)
+    await page.setViewportSize({ width, height })
+    await page.waitForFunction(() => {
+      const box = document.querySelector('#ytstage').getBoundingClientRect()
+      return Math.abs(box.left + box.right - innerWidth) <= 1
+    })
+    await checkVideo()
+    assert.deepEqual(await page.locator('#venue').boundingBox(), { x: 0, y: 0, width, height })
+    await validate(page, 'embedded video ' + width + 'x' + height)
+  }
+  await check(926, 428, 47)
+  await check(428, 926, 0)
+  await check(926, 428, 47)
+  await check(926, 428, 59)
+  await check(667, 375, 44)
+  const full = await video.boundingBox()
+  await page.tap('#settings')
+  await page.waitForSelector('#panel.tool-menu')
+  assert.ok((await video.boundingBox()).width < full.width - 44)
+  await checkVideo()
+  await page.tap('#close')
+  await page.waitForSelector('#panel', { state: 'hidden' })
+  await checkVideo()
+  assert.deepEqual(await video.boundingBox(), full)
+  assert.equal(loads, 1)
+  assert.equal(await page.evaluate(() => window.history.length), history)
+  assert.equal(await page.getAttribute('#playback', 'data-state'), 'playing')
+  await page.close()
+}
 async function quietPhone() {
   const page = await visit(390, 844, true, '')
-  // The mock can't see the embedded player's own safe-area padding.
-  // Keep the notch outside the viewport, even when the stage is centred.
-  assert.match(await page.getAttribute('meta[name="viewport"]', 'content'), /\bviewport-fit=contain\b/)
   assert.match(await page.getAttribute('#ytstage', 'src'), /embed\/88dUBcRyO8w/)
   await page.tap('#login')
   assert.equal(await page.locator('.swatches input').count(), 7)
@@ -492,7 +555,6 @@ async function quietPhone() {
   assert.equal(await page.isVisible('#show'), false)
   await checkCrowdSignals(page, true)
   await page.waitForSelector('#penlight:visible')
-  // A 926px landscape screen with 47px on each side leaves 832px.
   for (const [width, height] of [[926, 428], [832, 428], [832, 407], [844, 390]]) {
     await page.setViewportSize({ width, height })
     await page.waitForFunction(() => {
@@ -1399,6 +1461,7 @@ try {
   await playlistDock()
   await personalPlaylist(visit, mockPlayer)
   await beatIdle()
+  await landscapePlayer()
   await quietPhone()
   await firstVisitTips()
   await sidewaysTips()
