@@ -208,20 +208,8 @@
   footer {
     --gutter: 12px;
   }
-  .identity {
-    display: grid;
-    gap: 0;
-    padding-left: 36px;
-  }
   .brand {
     font-size: 18px;
-  }
-  .brand img {
-    position: absolute;
-    left: -37px;
-    top: 2px;
-    width: 34px;
-    height: 34px;
   }
   #login,
   .pill#view {
@@ -257,19 +245,8 @@
   .brand {
     font-size: 17px;
   }
-  .identity {
-    padding-left: 0;
-  }
-  .brand img {
+  header:has(:is(#chat-toggle, #chat-open):not([hidden])) .brand img {
     display: none;
-  }
-  header:not(:has(:is(#chat-toggle, #chat-open):not([hidden]))) .identity {
-    padding-left: 32px;
-  }
-  header:not(:has(:is(#chat-toggle, #chat-open):not([hidden]))) .brand img {
-    display: block;
-    width: 30px;
-    left: -33px;
   }
   #follow.locked {
     padding: 0;
@@ -557,14 +534,12 @@
   }
 }
 @container toolbar (width < 445px) {
-  .identity {
-    padding-left: 0;
-  }
   .brand {
     font-size: 0;
   }
   .brand img {
-    position: static;
+    width: 34px;
+    height: 34px;
   }
 }
 @container venue (height < 540px) and (width < 740px) {
