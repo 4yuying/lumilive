@@ -7,6 +7,7 @@ export class PlayerLayout {
   private observer: ResizeObserver
   private bounds = ''
   onResize?: () => void
+  onPlayerSize?: (width: number, height: number) => void
   private header = document.querySelector('header')!
   private footer = document.querySelector('footer')!
   private transport = document.getElementById('transport')!
@@ -48,7 +49,7 @@ export class PlayerLayout {
     const footer = this.footer
     // Hiding the controls in place shouldn't jump the camera mid-song.
     if (!header.hidden || resized) {
-      const gap = this.height < 350 ? 0 : 6
+      const gap = this.height < 370 ? 0 : 6
       this.sideControls = getComputedStyle(header).getPropertyValue('--side-controls').trim() === '1'
       if (this.sideControls && header.offsetWidth) {
         // When the phone is sideways, the header tools and the cheers
@@ -102,7 +103,10 @@ export class PlayerLayout {
       // Prefer the existing left margin. Only move the player if the menu
       // would touch it. Short landscape phones keep the whole dock together.
       if (h < 540) {
-        width = bar.width
+        // The dock itself can be wider than the space beside the video.
+        // Keep both edges inside the phone's safe area, even with a notch.
+        this.menuRight = Math.floor(this.footer.getBoundingClientRect().right)
+        width = Math.min(bar.width, this.menuRight - Math.ceil(bar.left + gap) - 200)
         height = room
       } else {
         width = Math.min(width, Math.max(308, Math.floor(w / 2 - h * 0.44 - bar.left - gap)))
@@ -269,6 +273,7 @@ export class PlayerLayout {
       const box = { width: width + 'px', height: height + 'px', left: left + 'px', top: top + 'px' }
       Object.assign(this.screen.style, box)
       Object.assign(this.spill.style, box)
+      this.onPlayerSize?.(width, height)
     }
     const speakerInset = sideControls ? this.trayWidth : 0
     return { width, height, left, centerY, narrow, portrait, sideControls, speakerInset }

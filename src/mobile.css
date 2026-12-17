@@ -778,7 +778,7 @@
     text-wrap: balance;
   }
 }
-@container venue (height < 350px) {
+@container venue (height < 370px) {
   header {
     top: 2px;
   }
@@ -795,7 +795,7 @@
 }
 /* On short landscape screens the native iframe still needs 200px.
    Keep the transport under 64px and align the top row of controls. */
-@container venue (height < 350px) and (width >= 480px) {
+@container venue (height < 370px) and (width >= 480px) {
   #venue:not(.portrait) #transport {
     padding-block: 0;
   }
@@ -807,9 +807,70 @@
     min-height: 18px;
   }
 }
-@container venue (height < 350px) and (480px <= width < 910px) {
+@container venue (height < 370px) and (480px <= width < 910px) {
   #venue:not(.portrait) .views {
     bottom: calc(100cqh - var(--lift) - 52px - var(--safe-top));
+  }
+}
+
+/* Fit both rows and a 200px player above the home indicator. */
+@container venue (480px <= width < 690px) and (height < 340px) {
+  #venue:not(.portrait):has(+ #panel[hidden]) {
+    :is(.tools, .views, #cheers, #transport) {
+      padding-block: 0;
+    }
+    .views {
+      bottom: calc(100cqh - var(--lift) - 48px - var(--safe-top));
+    }
+    .play-buttons {
+      grid-area: 1 / 2 / 3 / 3;
+    }
+    .timeline {
+      grid-area: 2 / 1;
+    }
+    #title, .play-times {
+      display: none;
+    }
+    #cheers button {
+      width: clamp(33px, 100cqw / 14 - 1px, 44px);
+    }
+  }
+}
+/* The browser bars can leave less than 200px between the two control
+   rows. On wide phones put the top controls beside the centred player. */
+@media (min-width: 690px) and (max-height: 319px) {
+  body:has(#venue:not(.portrait) + #panel[hidden]) {
+    min-height: 286px;
+  }
+}
+@container venue (width >= 690px) and (height < 340px) {
+  #venue:not(.portrait):has(+ #panel[hidden]) {
+    header {
+      height: 0;
+      justify-content: space-between;
+      align-items: flex-start;
+    }
+    .identity {
+      display: none;
+    }
+    .tools {
+      display: grid;
+      grid-template-columns: repeat(2, 44px);
+    }
+    #login {
+      width: 94px;
+      padding: 0 6px;
+    }
+    .views {
+      position: absolute;
+      left: auto;
+      right: 0;
+      bottom: calc(100cqh - var(--lift) - 104px - var(--safe-top));
+    }
+    footer {
+      grid-template-columns: minmax(0, 1fr) auto;
+      grid-template-areas: 'transport cheers';
+    }
   }
 }
 

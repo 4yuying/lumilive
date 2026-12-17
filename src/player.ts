@@ -328,6 +328,12 @@ export class StagePlayer {
     api.unloadModule('captions')
   }
 
+  // Keep the native player dimensions in sync with the stage across
+  // rotations. Never reload the iframe or seek just to change its size.
+  resize(width: number, height: number) {
+    if (this.ready && width && height) this.player?.setSize?.(width, height)
+  }
+
   private bind() {
     if (this.player) return
     const generation = this.generation
@@ -336,6 +342,7 @@ export class StagePlayer {
         onReady: (event) => {
           if (generation !== this.generation) return
           this.ready = true
+          this.resize(this.host.clientWidth, this.host.clientHeight)
           if (this.start > 0) this.expectPosition(this.start)
           this.status('paused')
           if (this.resume) {

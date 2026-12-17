@@ -98,6 +98,7 @@ function restoreList(event: PopStateEvent) {
 window.addEventListener('hashchange', followLink)
 window.addEventListener('popstate', restoreList)
 const layout = new PlayerLayout(el('#screen'))
+layout.onPlayerSize = (width, height) => player.resize(width, height)
 let venue: Venue | null = null
 try {
   venue = new Venue(el('#arena'), layout, player, room)

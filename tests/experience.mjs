@@ -82,6 +82,10 @@ async function mockPlayer(page, seconds) {
         getIframe() {
           return this.frame
         }
+        setSize(width, height) {
+          this.frame.width = width
+          this.frame.height = height
+        }
         seekTo(time) {
           this.seeks.push(time)
           this.seconds = time
@@ -492,6 +496,22 @@ async function quietPhone() {
   })
   assert.ok(await frame.evaluate((el) => el.isConnected))
   await validate(page, 'landscape phone after waking')
+  for (const height of [350, 304, 290, 390]) {
+    await page.setViewportSize({ width: 844, height })
+    await page.evaluate(() => {
+      for (const edge of ['left', 'right', 'bottom'])
+        document.documentElement.style.setProperty('--safe-' + edge, edge === 'bottom' ? '21px' : '52px')
+    })
+    await page.waitForFunction(() => document.querySelector('#venue').clientHeight === innerHeight)
+    await page.mouse.move(10, height / 2)
+    await validate(page, 'landscape safe area ' + height)
+    assert.ok(await frame.evaluate((el) =>
+      el.isConnected && +el.width === el.clientWidth && +el.height === el.clientHeight,
+    ), 'YouTube receives the new stage dimensions without a reload')
+  }
+  await page.evaluate(() => {
+    for (const edge of ['left', 'right', 'bottom']) document.documentElement.style.removeProperty('--safe-' + edge)
+  })
   await page.waitForSelector('#venue.resting')
   await page.keyboard.press('k')
   await page.waitForSelector('footer:visible')
@@ -865,6 +885,17 @@ async function playlistDock() {
   await page.click('#songs')
   assert.equal(await page.isVisible('#panel'), false)
   assert.deepEqual(await frame.boundingBox(), before, 'closing restores the same player in place')
+  await page.setViewportSize({ width: 480, height: 320 })
+  await page.addStyleTag({ content: ':root { --safe-left: 52px; --safe-right: 52px; --safe-bottom: 21px; }' })
+  await page.mouse.move(8, 150)
+  await page.click('#songs')
+  const box = await frame.boundingBox()
+  const menu = await page.locator('#panel').boundingBox()
+  assert.ok(box.x >= menu.x + menu.width && box.x + box.width <= 480 - 52,
+    'the open playlist leaves the full player inside the right safe area')
+  assert.ok(box.width >= 200 && box.height >= 200)
+  await page.click('#close')
+  await validate(page, 'landscape phone after closing playlist')
   await page.close()
 }
 async function debutChapters() {
