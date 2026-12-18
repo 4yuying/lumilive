@@ -1,70 +1,81 @@
 # LumiLive
 
-LumiLive 是公開的虛擬演唱會場館。坐進 Three.js 打造的觀眾席，透過 YouTube 官方播放器看演出，和同場觀眾一起揮螢光棒。
+**English** · [日本語](README.ja.md) · [繁體中文](README.zh-TW.md) · [한국어](README.ko.md)
 
-[進入 LumiLive](https://lumilive.4yuying.tech/) · [試看直式歌回](https://lumilive.4yuying.tech/#N6iEdW5cpzk?t=0) · [查看 34 種螢幕尺寸](docs/screen-sizes.md) · [設定 YouTube 聊天室](GOOGLE_CHAT.md)
+LumiLive is a public virtual concert venue. Take a seat in a Three.js audience, watch the show through the official YouTube player, and wave penlights together with everyone else in the house.
 
-![LumiLive 觀眾席的螢光棒與播放、應援、節拍和視角控制](docs/audience.jpg)
+[Enter LumiLive](https://lumilive.4yuying.tech/) · [Try a vertical singing stream](https://lumilive.4yuying.tech/#N6iEdW5cpzk?t=0) · [See 34 screen sizes](docs/screen-sizes.md) · [Set up YouTube live chat](GOOGLE_CHAT.md)
 
-## 本機體驗
+![Penlights in the LumiLive audience, with playback, cheer, beat and view controls](docs/audience.jpg)
 
-建議使用 Node.js 24 與支援 WebGL 2 的瀏覽器。安裝相依套件後啟動開發伺服器。
+## Run it locally
+
+Use Node.js 24 and a browser with WebGL 2. Install the dependencies and start the dev server.
 
 ```sh
 npm ci
 npm run dev
 ```
 
-開啟終端機列出的 `http://localhost:埠號/`。請保留 localhost 主機名稱，直接用 IP 開啟時 YouTube 可能會拒絕播放。YouTube 需要網路和來源資訊，請保留瀏覽器的跨來源 Referer。若嵌入播放受限，可以點左下角的 YouTube 連結觀看原片。
+Open the `http://localhost:<port>/` address printed in the terminal. Keep the localhost host name: YouTube may refuse to play when the page is opened by IP address. YouTube also needs network access and the page's origin, so keep the browser's cross-origin Referer. If embedded playback is blocked, use the YouTube link at the bottom left to watch the original video.
 
-- 預設為 [Princess Viral](https://www.youtube.com/watch?v=88dUBcRyO8w)。點左下歌手名旁的「歌單」可切換「舞台影片」「橫式錄播」「直式錄播」「其他」。在場次下展開「分段播放」可跳到指定曲目，之後繼續播放整部影片。左下曲名、燈光與節拍會跟著段落更新。
-- [YouTube Music Weekend 12.0](https://www.youtube.com/watch?v=E_DAFCbFGzs) 包含五首歌和 MC。
-- [YouTube Music Weekend 10.0](https://www.youtube.com/watch?v=9AmTzWOnS3U) 的場次代碼是 `#9AmTzWOnS3U`，可直接播放全場，也可選取以下五段。切點參考原片留言的時間軸及畫面轉場，首段從片頭開始以保留開場。無法使用分頁取色時，兩場同名歌曲會各自套用該次演出的燈光變化。
-  - 0:00　絶対零度
-  - 3:15　アルテマ
-  - 7:49　あいつら全員同窓会
-  - 12:05　ロクデナシテンシ
-  - 15:04　HYPE SEEKER
-- [音ノ乃のの 3Dお披露目会](https://www.youtube.com/watch?v=AMzDN9SFJvw) 分成 15 段，包含 6 首歌、談話、拍照和片尾。切點參考[觀眾整理的時間軸](https://www.youtube.com/watch?v=AMzDN9SFJvw&lc=Ugzz2Nmdl9XfDFfFtm94AaABAg)和原片轉場。網址加上 `#AMzDN9SFJvw?t=2013` 可直接從 33:33 的〈Booo!〉開始。
-- [ののの音々ネ！ LIVE 版](https://www.youtube.com/watch?v=SJ-MTir6zNU) 可單獨播放。兩支影片的側幕和燈色都會跟著播放進度切換。未開啟分頁取色時，場館依原片主要轉場的時間點調整左側、右側、頂燈與舞台前緣的顏色。
-- 橫式歌回有 [70万人耐久](https://www.youtube.com/watch?v=tIBG9ymUNFU&t=3908s)、[音ずれの訪れですか？](https://www.youtube.com/watch?v=i9igSuaWcE4)、[音ズレの訪れ](https://www.youtube.com/watch?v=Gv52cL0bmTk)、[3D で 歌 う](https://www.youtube.com/watch?v=2nFCvxTjr-Q) 和 [残響散歌選段](https://www.youtube.com/watch?v=qKUB-P6qfAU&t=358s)。直式歌回另有 [今宵歌い狂う](https://www.youtube.com/watch?v=N6iEdW5cpzk&t=5992s)。內建時間表位於 `src/setlist.ts`，部分歌回含口白，時間為近似值。其他影片可貼上觀眾整理的時間軸分段。
-- 歌單的「點歌歌回」或網址結尾 `#DD882w-CWFI` 可開啟[直式歌回](https://www.youtube.com/live/DD882w-CWFI)。直式和橫式歌回共用同一座舞台。直式畫面以播放區中央為基準，藍紫與玫瑰歌回各有兩對音箱，依螢幕和操作區寬度等比排列，兩側光暈與柔焦只作用在網站繪製的舞台上。原片邊界外的內容無法還原，人物移動或切換鏡頭時仍可能出現接縫。
-- 點播放列的「歌單」，歌單會往上展開並標出目前的分段。放在播放區旁時，歌單只會長到內容所需的高度。再點「歌單」、按關閉或按 Esc 即可收起。手機螢幕較小時，展開歌單會暫時收起應援鍵和視角選單，仍可播放、暫停和拖曳進度。旋轉螢幕會調整場地，沿用同一個播放器。
-- 左下曲名與播放控制放在一起。拖曳進度條或按 J、K、L 鍵可倒退 10 秒、播放或暫停、快轉 10 秒。開啟「連續播放」時，片尾觀眾會拍手並立即接到下一支影片，開始播放後再恢復揮棒。預設開啟「沉靜模式」。播放後約 1.2 秒，場館工具列開始淡出。輕觸觀眾席、移動滑鼠或按 Esc 可喚回，停止操作約 2.8 秒後再淡出。暫停、操作選單、長按應援、顯示新手提示、使用聊天室或麥克風跟拍時會保留工具列。
-- 預設開啟「收起影片控制列」（自己貼上、附聊天室的直播連結除外），使用 [YouTube 官方參數](https://developers.google.com/youtube/player_parameters) 隱藏進度列、音量與設定。標題、中央播放鍵和原生提示的時機由 YouTube 控制。依 [YouTube 開發者政策](https://developers.google.com/youtube/terms/developer-policies)，網站保留播放器的連結與互動。可在設定恢復控制列，切換時會重建播放器並盡量保留進度。若瀏覽器阻止自動播放，請再按一次左下播放鍵。
-- 內建的「70万人耐久」「残響散歌」「今宵歌い狂う」會先從預設時間播放。若起播時遇到 [YouTube 播放錯誤 5](https://developers.google.com/youtube/iframe_api_reference#onError)，場館會自動從同一支原片的開頭重試一次。「残響散歌」這次會播放整場，原歌單和分享連結仍保留選段。自訂歌單、手動跳轉或播放途中的中斷不會觸發這次自動重試。
-- 若仍無法播放，左下的圓箭頭會重試原位置。有其他影片時可按「跳到下一支影片」，即使關閉連播也能手動跳過同片的所有分段。「從頭播」只會讓這次觀看從影片開頭開始。左下的 YouTube 連結也會標示出錯時的播放時間，點擊可在原站繼續看。若影片限制嵌入播放（錯誤 101 或 150），也能用這個連結開啟原片。連播遇到這些無法播放的影片會自動略過。
-- 直式歌回在電腦寬螢幕上可點對話泡泡開啟 [YouTube 原生聊天室](https://support.google.com/youtube/answer/2524549?hl=zh-Hant)。沉靜模式下聊天室預設收合。
-- 「設定 → 試看前排留言」會在觀眾上方顯示三則標記為預覽的範例，只在自己的畫面出現。要接收與傳送 YouTube 真實留言，請見 [Google 登入與 Vercel 設定](GOOGLE_CHAT.md)。未啟用時，桌機保留原生聊天室，手機和小視窗可透過連結前往 YouTube。
-- 預設從觀眾席看舞台，入場後會切到自己的座位。拖曳觀眾席或移動滑鼠探身，右下角可微調視線高度或切換六種視角。按 H 可以隱藏介面。使用網站右上方的全螢幕鍵可保留場館。
-- 設定第一項提供繁體中文、日本語、English、한국어。第一次造訪時，正式站依訪客所在國家選語言（台灣、香港、澳門為繁中，日本、韓國和主要英語國家用當地語言），其他地區或查詢失敗時跟隨瀏覽器語言。自己選過之後，瀏覽器會記住場館語言。切換時保留播放進度，YouTube 自己的介面語言在播放器下次載入時套用。
-- 按 1 至 4 或點選應援按鈕。揮棒時，身邊的觀眾會一排排舉起螢光棒，朝舞台掀起人浪。愛心會讓粉色燈光從中間傳向兩側，心形光點從座位間升起。拍手時，全場觀眾都會收棒合掌，其中一部分觀眾的掌間會迸出金色火花。星光會讓螢光棒由近到遠閃出一片星海。
-- 觀眾席上方有舞台煙霧，光束掃過時會在煙霧裡留下光痕。暫停約 1.2 秒後觀眾席燈會亮起。同一場的分段之間會短暫暗轉再點亮舞台。換到下一支影片時，舞台燈會在載入期間慢慢轉暗，開始播放後再漸亮，不會突然熄燈。每支影片和每個分段都會依場次、速度和段落名稱自動選擇特效：演唱會和快歌有舞台前緣兩側的火花與雷射，抒情歌和 MC 不噴火花，長時間的歌回較收斂。用麥克風跟拍或手動打拍測到速度後，特效會改依實測速度判斷，並在幾秒內換過去。測到的速度若剛好是預設的一半或兩倍，會視為同一個速度。很多人會隔一拍才點一下，所以測到 100 BPM 以下時，只有預設也是慢歌才會改成抒情模式。換歌、按「重設」或關閉麥克風跟拍就回到預設速度。影片結束時會噴出彩帶，片中燈色突然變亮時觀眾席會閃一下暖光，最快每 0.4 秒一次。設定的「舞台特效」可改為全開、柔和或停用。
-- 影片上方桁架與兩側塔架的燈會轉向觀眾席掃過來，每隔一段樂句、燈光突然變亮或熱度條滿格時會掃到觀眾身旁。光束只出現在影片外圍，碰到影片邊緣前就會淡出，不會蓋住影片。快歌在燈光突然變亮或熱度條滿格時，舞台前緣會噴出 CO2，節奏最快的歌開場也會噴。抒情歌會在舞台前方鋪一層低霧，MC 時兩者都不放。網站聽不到影片的聲音，這些時機只依速度、段落和燈光變化判斷。開啟「麥克風跟拍」時，安靜三秒以上後的第一個重拍也會觸發；手動打拍不會。兩者都可以在設定的「光束掃向觀眾」和「CO2 與低霧」關閉，預設為開啟。
-- 全場觀眾的應援會填滿應援列下方的熱度條。滿格時舞台會依這首歌的特效噴出火花、彩帶和雷射，之後 45 秒內不會再觸發。自己揮棒時，觀眾席上方的兩盞燈會照向自己的座位。開啟「減少動態效果」會停用這些特效、光束、CO2、低霧、閃光與熱度條，只保留靜止的煙霧。
-- 第一次進場時，播放列、應援鍵和視角按鈕旁會依序出現三則提示，說明怎麼開始、怎麼應援和怎麼換視角，提示指到的按鈕會亮起外框。提示不會蓋住影片，也不會擋住點擊，看完後不再出現，可在「設定 → 快速上手」重看。橫拿手機時影片旁放不下提示，會等轉回直向或做完提示的動作再繼續。設定分成「一般」「燈光與特效」「應援節拍」「顯示與舒適」「留言」「快速上手」，桌機的應援鍵右上角標有 1 至 4 的快捷鍵。
-- 「設定 → 一般 → 開演前提醒」預設開啟。每次在新分頁進場，開演前會在影片旁依序顯示三則文字提醒。點「略過」或開始播放就會收起，同一分頁重新整理也不會重播。
-- 按住揮棒或拍手可跟拍連發，放開或移出按鈕就停止。手持螢光棒預設從握把的藍色漸變到頂端的紫色，入場時可從七種配色選擇。開啟「減少動態效果」會保留按鍵亮起的回饋，停用應援動畫。
-- 長按「換色」在按鈕上左右滑，手持螢光棒和場內觀眾席會即時一起換色。向右換下一色，向左換上一色，七色循環。放開就選定，短按也可以直接點選顏色。多人房間只同步你放開時選定的棒色，其他觀眾保留自己的選色。
-- 點聲波圖示或開啟「設定 → 應援節拍」，可在「我的螢光棒」單獨選色，不需重新入座。按「跟隨全場」即可恢復全場顏色。換歌、換段或自動換色時會清除手選顏色。
-- 點「登入入場」選暱稱和螢光棒，按「加入觀眾席」可和同影片、同座區的觀眾一起應援。開第二個分頁即可測試。換片會自動離開原座區、帶著暱稱進入下一場。選「只在本機入座」即可私下應援，不對其他人顯示暱稱。
-- 每個座區有 240 個座位可由真人接替，其餘由虛擬觀眾坐滿。重新整理後需再次輸入暱稱。房間只存在伺服器記憶體中，沒有密碼、永久帳號或跨裝置身分驗證。
-- 每個人的 YouTube 進度、音量和播放狀態由自己控制。應援事件能即時傳送，影片沒有強制同步。
-- 「設定 → 應援節拍 → 尾曲安可」預設開啟。歌單最後一首結束時，全場每分鐘拍手 80 次，影片外圍顯示「アンコール」。可按拍手或數字鍵 3 加入。16 拍後舞台燈漸亮，不會自動重播或發出聲音。按「停止安可」、播放或換歌可立刻結束。開啟「減少動態效果」時只顯示靜態文字。
+### Shows
 
-## 個人歌單與分享
+- The default show is [Princess Viral](https://www.youtube.com/watch?v=88dUBcRyO8w). Click **Setlist** next to the singer's name at the bottom left to switch between stage videos, landscape streams, vertical streams and other videos. Open **Chapters** under a show to jump to a song and keep playing the whole video from there. The song title, lights and beat at the bottom left follow the chapter.
+- [YouTube Music Weekend 12.0](https://www.youtube.com/watch?v=E_DAFCbFGzs) has five songs and an MC.
+- [YouTube Music Weekend 10.0](https://www.youtube.com/watch?v=9AmTzWOnS3U) (`#9AmTzWOnS3U`) plays as a whole show or as five chapters. The cut points follow the timestamps in the video's comments and the scene changes, and the first chapter starts at the beginning to keep the opening. Without tab colour capture, songs that appear in both shows use the lighting of their own performance.
+  - 0:00 絶対零度
+  - 3:15 アルテマ
+  - 7:49 あいつら全員同窓会
+  - 12:05 ロクデナシテンシ
+  - 15:04 HYPE SEEKER
+- [音ノ乃のの 3Dお披露目会](https://www.youtube.com/watch?v=AMzDN9SFJvw) is split into 15 chapters: 6 songs, talk, a photo session and the ending. The cuts follow a [timeline written by a viewer](https://www.youtube.com/watch?v=AMzDN9SFJvw&lc=Ugzz2Nmdl9XfDFfFtm94AaABAg) and the scene changes. Add `#AMzDN9SFJvw?t=2013` to start at 〈Booo!〉 at 33:33.
+- [ののの音々ネ！ LIVE version](https://www.youtube.com/watch?v=SJ-MTir6zNU) plays on its own. In both videos the side curtains and light colours follow playback. Without tab colour capture, the venue changes the left, right, overhead and stage-edge colours at the video's main scene changes.
+- Landscape singing streams: [70万人耐久](https://www.youtube.com/watch?v=tIBG9ymUNFU&t=3908s), [音ずれの訪れですか？](https://www.youtube.com/watch?v=i9igSuaWcE4), [音ズレの訪れ](https://www.youtube.com/watch?v=Gv52cL0bmTk), [3D で 歌 う](https://www.youtube.com/watch?v=2nFCvxTjr-Q) and a selection from [残響散歌](https://www.youtube.com/watch?v=qKUB-P6qfAU&t=358s). Vertical: [今宵歌い狂う](https://www.youtube.com/watch?v=N6iEdW5cpzk&t=5992s). The built-in timelines are in `src/setlist.ts`. Some streams include talking, so times are approximate. Other videos can be split by pasting a viewer's timeline.
+- **Request stream** in the setlist, or `#DD882w-CWFI` at the end of the URL, opens a [vertical stream](https://www.youtube.com/live/DD882w-CWFI). Vertical and landscape streams share one stage. Vertical video is centred on the player area; the blue-violet and rose stages each have two pairs of speakers scaled to the screen and control widths, and the side glow and soft focus only touch the stage the site draws. Content outside the original frame cannot be recovered, so seams may show when the singer moves or the camera cuts.
 
-1. 點左下的「歌單」，選「其他」。第一首會直接開啟新增表單，之後按「加歌」。
-2. 貼上 HTTPS 的 YouTube 影片、直播、短網址或嵌入碼，也可以用「內建場次」挑選，或點「用目前這首」。內建影片自動套用方向，其他影片可選 16:9 或 9:16。可留空曲名以使用內建曲目名稱。輸入的嵌入碼僅供讀取網址，網站不會執行其中的 HTML。
-3. 網址中的 `t` 或 `start` 可指定起點，`end` 是影片開頭起算的結束秒數。有內建時間表的場次可在下拉選單挑選單一段落，播到下一段開頭就換歌。「用目前這首」會優先選取當前段落。選「片尾」可改為從網址指定處播到結尾。
-4. 舞台可選自動、星夜、緋紅、藍紫、玫瑰、冰藍或淡紫。「全場螢光棒」提供跟隨舞台、七組預設和自訂顏色。「應援色波浪」預設開啟，開唱時從前排往後排換色。未指定顏色的歌保留原場館配色。關閉波浪或開啟「減少動態效果」會直接換色。
-5. 「加入歌單」保留目前的播放，「加入並播放」立即切換。點歌曲旁的「⋯」可編輯、上移、下移或移除，移除時可立即復原。只改名稱、舞台或顏色會保留當前進度。連播會按順序播到尾曲，關閉「尾曲安可」時才會循環播放。切回內建場次會改用內建順序。
-6. 按「分享」複製歌單連結，無法使用剪貼簿時可手動複製欄位。連結從第一首開始，包含歌曲順序、影片 ID、方向、起訖、曲名、場景和螢光棒設定。若你已將燈色存入歌單，也包含播放時間對應的場館色號。連結中不含登入資料、播放進度、麥克風、分頁權限或留言。拿到連結的人都能讀取這些曲目，請勿在名稱中填入私人資訊。
-7. 歌單保存在分頁的 `sessionStorage`。分享給別人或在同一分頁打開分享連結都會建立獨立副本，編輯後要重新分享。重新整理可保留該分頁的修改。關閉分頁前請複製連結以便下次打開。
+### Playback
 
-### 用時間軸一次加多首
+- **Setlist** in the player bar opens upwards and marks the current chapter. Beside the video it only grows as tall as its contents. Click **Setlist** again, the close button or Esc to close it. On small phones the setlist temporarily hides the cheer buttons and view menu, while play, pause and seeking still work. Rotating the screen rearranges the venue and keeps the same player.
+- The song title sits with the playback controls at the bottom left. Drag the progress bar, or press J, K and L to go back 10 seconds, play or pause, and skip 10 seconds. With **Autoplay** on, the audience applauds at the end and the next video starts straight away; penlights come back once it plays. **Calm mode** is on by default. About 1.2 s after playback starts the toolbar fades out; tap the audience, move the mouse or press Esc to bring it back, and it fades again after about 2.8 s without input. It stays while paused, while a menu is open, while holding a cheer, during first-visit tips, and while using chat or microphone beat tracking.
+- **Hide video controls** is on by default (except for live links you paste with chat). It uses the [official YouTube parameters](https://developers.google.com/youtube/player_parameters) to hide the progress bar, volume and settings. YouTube decides when its title, centre play button and native notices appear. Following the [YouTube developer policies](https://developers.google.com/youtube/terms/developer-policies), the player keeps its links and interaction. You can bring the controls back in settings; switching rebuilds the player and tries to keep your position. If the browser blocks autoplay, press play at the bottom left once more.
+- 「70万人耐久」, 「残響散歌」 and 「今宵歌い狂う」 start from a preset time. If starting hits [YouTube playback error 5](https://developers.google.com/youtube/iframe_api_reference#onError), the venue retries once from the beginning of the same video. 「残響散歌」 then plays the whole show, while the setlist and share links keep the selection. Custom setlists, manual seeking and interruptions during playback do not trigger this retry.
+- If a video still won't play, the circular arrow at the bottom left retries at the same position. **Skip to next video** works even with autoplay off and skips every chapter of the same video. **Play from start** only restarts this viewing. The YouTube link at the bottom left includes the time of the error, so you can continue on YouTube; it also opens videos that block embedding (error 101 or 150). Autoplay skips videos that cannot play.
+- On wide desktop screens, vertical streams can open [YouTube's native live chat](https://support.google.com/youtube/answer/2524549) from the speech bubble. In calm mode the chat starts collapsed.
+- **Settings → Preview front-row comments** shows three sample comments, marked as previews, above the audience, on your own screen only. To read and send real YouTube comments, see [Google sign-in and Vercel setup](GOOGLE_CHAT.md). Without it, desktops keep the native chat and phones and small windows link to YouTube.
+- You first see the stage from the audience, then move to your own seat. Drag across the audience or move the mouse to lean, and use the bottom right to adjust your eye height or pick one of six views. Press H to hide the interface. The full-screen button at the top right keeps the venue around the video.
+- The first setting offers 繁體中文, 日本語, English and 한국어. On the first visit the live site picks the language from the visitor's country (Traditional Chinese for Taiwan, Hong Kong and Macau; the local language for Japan, Korea and the main English-speaking countries) and otherwise follows the browser. Your own choice is remembered. Switching keeps your playback position; YouTube's own interface language applies the next time the player loads.
 
-在「其他 → 加歌」貼上影片網址，或選「用目前這首」。展開「用時間軸加歌」後，選「套用內建分段」或貼上一行一首的時間軸。支援 `分:秒`、`時:分:秒`、全形數字、曲名在時間前後、明確的起訖範圍。每批最多 100 個段落。全部時間都從影片開頭起算。
+### Cheering and effects
+
+- Press 1 to 4 or click a cheer button. **Wave** makes the people around you raise their penlights row by row in a wave towards the stage. **Love** sends pink light from the centre to both sides, with heart-shaped sparkles rising between the seats. **Clap** makes the whole audience lower their penlights and clap, and some of them strike golden sparks between their palms. **Starlight** twinkles the penlights from near to far into a sea of stars.
+- The audience is 1,898 people who keep their arms out of each other's way: hands, arms and penlights do not pass through neighbours' heads or arms while waving, clapping or raising their hands.
+- Stage smoke hangs above the audience and beams leave trails in it. The house lights come up about 1.2 s after pausing. Chapters of the same show are separated by a short blackout. When moving to the next video the stage lights dim while it loads and fade back in once it plays, so the room never cuts to black. Effects are chosen per video and chapter from the show, tempo and chapter name: concerts and fast songs get sparks and lasers at the stage edge, ballads and MCs get no sparks, and long streams are more restrained. Once microphone beat tracking or tapping measures a tempo, effects follow the measured tempo within a few seconds. A tempo exactly half or double the preset counts as the same tempo. Many people tap every other beat, so a measurement under 100 BPM only switches to ballad mode when the preset is also slow. Changing songs, **Reset** or turning off microphone tracking returns to the preset tempo. Confetti fires when a video ends, and a sudden brightening in the video flashes warm light over the audience, at most once every 0.4 s. **Stage effects** in settings can be full, soft or off.
+- Lights on the truss above the video and on the side towers sweep across the audience, reaching the seats every few phrases, on a sudden brightening, or when the heat bar fills. Beams only appear around the video and fade out before its edge, so they never cover it. In fast songs CO2 jets fire from the stage edge on a sudden brightening or a full heat bar, and the fastest songs also fire at their start. Ballads lay low fog in front of the stage; MCs get neither. The site cannot hear the video, so timing comes from tempo, chapters and light changes. With **Microphone beat tracking** on, the first strong beat after three seconds of quiet also triggers them (tapping does not). **Beams towards the audience** and **CO2 and low fog** can be turned off in settings and are on by default.
+- Everyone's cheers fill the heat bar under the cheer buttons. When it is full, the stage fires this song's sparks, confetti and lasers, and it cannot trigger again for 45 s. When you wave, two lights above the audience point at your seat. **Reduce motion** turns off these effects, beams, CO2, low fog, flashes and the heat bar, keeping only still smoke.
+- On the first visit, three tips appear in turn beside the player bar, cheer buttons and view button, explaining how to start, cheer and change views, and outline the button they point at. They never cover the video or block clicks, don't come back once seen, and can be replayed in **Settings → Quick start**. When a phone is held sideways there is no room beside the video, so they wait until you rotate back or do what the tip says. Settings are grouped into General, Lights and effects, Cheer beat, Display and comfort, Comments and Quick start, and on desktop the cheer buttons show their 1–4 shortcuts.
+- **Settings → General → Pre-show reminders** is on by default. Each new tab shows three text reminders beside the video before the show. **Skip** or starting playback closes them, and reloading the same tab does not repeat them.
+- Hold **Wave** or **Clap** to repeat on the beat; release or move off the button to stop. The handheld penlight fades from a blue grip to a purple tip by default, and you can pick one of seven colour sets on entry. **Reduce motion** keeps the button highlight and turns off the cheer animation.
+- Long-press **Colour** and slide left or right to recolour your penlight and the whole audience live: right for the next colour, left for the previous, cycling through seven. Release to choose; a short press also picks a colour. In multiplayer rooms only the colour you release on is shared, and other people keep their own choice.
+- Click the sound-wave icon or open **Settings → Cheer beat** to pick **My penlight** colour without re-entering. **Follow the house** returns to the house colour. Changing song, chapter or an automatic colour change clears your manual choice.
+- **Sign in to enter**, choose a nickname and penlight, then **Join the audience** to cheer with people watching the same video in the same block. Open a second tab to try it. Changing video leaves the block and enters the next show under the same nickname. **Sit locally only** cheers privately without showing your nickname.
+- Each block has 240 seats that real people can take over; virtual spectators fill the rest. After reloading you enter your nickname again. Rooms live only in server memory, with no passwords, permanent accounts or cross-device identity.
+- Everyone controls their own YouTube position, volume and playback. Cheers are sent live, but video is not force-synchronised.
+- **Settings → Cheer beat → Encore** is on by default. When the last song in the setlist ends, the whole house claps 80 times a minute and 「アンコール」 appears around the video. Press **Clap** or 3 to join. After 16 beats the stage lights come up; nothing replays and no sound plays. **Stop encore**, playing or changing songs ends it. With **Reduce motion** only static text appears.
+
+## Your own setlist and sharing
+
+1. Click **Setlist** at the bottom left and choose **Other**. The first song opens the add form straight away; after that, press **Add song**.
+2. Paste an HTTPS YouTube video, live stream, short link or embed code, pick from **Built-in shows**, or use **Use the current song**. Built-in videos set their orientation automatically; for others choose 16:9 or 9:16. Leave the title empty to use the built-in song name. Embed code is only read for its URL; the site never runs its HTML.
+3. `t` or `start` in the URL sets the start, and `end` is the end time in seconds from the start of the video. Shows with built-in timelines let you pick a single chapter from the menu, which ends at the start of the next one. **Use the current song** selects the current chapter first. Choose **To the end** to play from the URL's start to the end of the video.
+4. The stage can be Auto, Starry night, Crimson, Blue-violet, Rose, Ice blue or Lavender. **House penlights** offers Follow the stage, seven presets and a custom colour. **Cheer colour wave** is on by default and recolours from the front rows to the back when the song starts. Songs without a colour keep the venue's colours. With the wave off or **Reduce motion** on, the colour changes at once.
+5. **Add to setlist** keeps the current playback; **Add and play** switches straight away. The **⋯** next to a song edits, moves up, moves down or removes it, and removal can be undone at once. Changing only the name, stage or colour keeps your position. Autoplay plays through to the last song, and loops only when **Encore** is off. Returning to a built-in show uses its built-in order.
+6. **Share** copies a setlist link; if the clipboard is unavailable, copy the field by hand. The link starts at the first song and includes song order, video IDs, orientation, start and end, titles, scenes and penlight settings. If you saved light colours to the setlist, it also includes the venue colour codes for each time. It contains no sign-in data, playback position, microphone, tab permissions or comments. Anyone with the link can read these songs, so keep private information out of the names.
+7. Setlists are kept in the tab's `sessionStorage`. Sharing a link, or opening one in the same tab, makes an independent copy, so share again after editing. Reloading keeps the tab's edits. Copy the link before closing the tab to open it next time.
+
+### Adding many songs from a timeline
+
+In **Other → Add song**, paste a video URL or choose **Use the current song**. Open **Add from timeline**, then choose **Use built-in chapters** or paste one song per line. `m:ss`, `h:mm:ss`, full-width digits, titles before or after the time, and explicit ranges are supported, up to 100 chapters per batch. All times count from the start of the video.
 
 ```text
 0:00 絶対零度
@@ -74,18 +85,18 @@ npm run dev
 15:04 HYPE SEEKER
 ```
 
-勾選想聽的段落，選好場景和螢光棒後按「加入歌單」或「加入並播放」。請在送出前檢查時間與曲名。下一個時間點決定上一段的結尾，取消勾選談話不會把它併進上一首。最後一段未指定終點時會播到片尾。連播同一場的不同段落會用原播放器跳轉，可避免重複載入同一支影片。
+Tick the chapters you want, choose a scene and penlights, then **Add to setlist** or **Add and play**. Check times and titles before adding. Each time marks the end of the previous chapter, so unticking a talk does not merge it into the song before. A last chapter without an end plays to the end of the video. Chapters of the same show play through the same player by seeking, so the video does not reload.
 
-正式站可選配 [YouTube 公開時間軸查詢](GOOGLE_CHAT.md#公開時間軸查詢選用)，先看說明，再從熱門留言挑一份清單。未設定伺服器金鑰時，仍可用內建或貼上的時間軸。從留言貼入的原始文字只在表單內解析，儲存及分享前請檢查要加入的曲名。
+The live site can optionally [search public YouTube timelines](GOOGLE_CHAT.md#公開時間軸查詢選用): read the notes, then pick a list from the top comments. Without a server key, built-in and pasted timelines still work. Text pasted from comments is only parsed inside the form, so check the titles before saving and sharing.
 
-## 直播聊天室
+## Live chat
 
-- 設定公開的 `VITE_GOOGLE_CLIENT_ID` 並重新建置後，觀眾可在直播聊天室選「使用 Google 登入」。用 Google 授權時顯示的 YouTube 頻道就是發言身分。切換直播會清除該次授權資料與草稿。暱稱入場與 Google 授權彼此獨立。
-- 開啟「顯示前排留言」時，網站讀取近期文字留言並抽選顯示。氣泡會跟著虛擬座位移動，每次顯示一到三則，保留作者和 YouTube 來源。席位僅用於視覺呈現。完整訊息、付費留言和特殊貼圖仍在 YouTube 原生聊天室。
-- 收合側欄可從應援列的「發言」鍵打字。按「公開傳送」或 Enter 將公開送往該場直播，送出前會重新比對聊天室 ID。訊息經 YouTube 確認後才顯示自己的氣泡。遇上網路錯誤會保留草稿，不會自動重送。直播結束、會員限制、訂閱者限制、慢速模式或審核都可能影響發言。
-- `src/youtube-chat.ts` 使用 Google Identity Services 的短期權杖直接呼叫 YouTube Data API。權杖只保存在分頁記憶體中。訊息、授權與頻道資訊都不經過場館伺服器。使用者可隨時在聊天室解除授權。詳細用途見 [隱私權政策](public/privacy.html)。
-- [YouTube 官方 API](https://developers.google.com/youtube/v3/live/docs/liveChatMessages) 僅於直播期間提供聊天室訊息。回放時可在「設定 → 前排留言回放」載入有權使用的 JSON、CSV 或 TSV。時間從影片開頭起算，接受秒數或 `mm:ss`、`h:mm:ss`，可含小數。預設檔案需對應當前影片，換片即清除。沒有檔案時可前往 YouTube 看原生聊天重播（如有）。
-- 開啟「跟著歌單切換留言」可多選檔案，或用一份表格包含多部影片，以影片 ID 配對。換片或倒轉時會清除舊氣泡，重新對時。每檔最高 5 MiB，每次最多載入 15 MiB，單片最多 5 萬則，整個分頁上限 10 部、10 萬則。檔案只在本機分頁的記憶體內，移除、重整或關閉分頁即清除。
+- After setting the public `VITE_GOOGLE_CLIENT_ID` and rebuilding, viewers can choose **Sign in with Google** in live chat. The YouTube channel shown when authorising with Google is the posting identity. Switching streams clears that authorisation and the draft. Nickname entry and Google authorisation are independent.
+- With **Show front-row comments** on, the site reads recent text messages and shows a selection. Bubbles follow virtual seats, one to three at a time, and keep the author and a YouTube link. Seats are only visual. Full messages, paid messages and special stickers stay in YouTube's native chat.
+- With the side panel collapsed, type from **Say** in the cheer bar. **Send publicly** or Enter posts to that stream publicly, after re-checking the chat ID. Your own bubble appears only after YouTube confirms the message. Network errors keep the draft and nothing is resent automatically. Ended streams, member-only or subscriber-only chat, slow mode or moderation can affect posting.
+- `src/youtube-chat.ts` calls the YouTube Data API directly with a short-lived Google Identity Services token, kept only in tab memory. Messages, authorisation and channel information never pass through the venue server. You can revoke access from the chat at any time. See the [privacy policy](public/privacy.html).
+- The [official YouTube API](https://developers.google.com/youtube/v3/live/docs/liveChatMessages) only provides chat during live streams. For replays, load JSON, CSV or TSV you have the right to use in **Settings → Front-row comment replay**. Times count from the start of the video, in seconds or `mm:ss` / `h:mm:ss`, decimals allowed. By default the file must match the current video and is cleared when the video changes. Without a file, watch YouTube's native chat replay where available.
+- **Follow the setlist** lets you load several files, or one table covering several videos, matched by video ID. Changing video or seeking back clears old bubbles and re-syncs. Up to 5 MiB per file, 15 MiB per load, 50,000 messages per video, and 10 videos or 100,000 messages per tab. Files stay in local tab memory and are cleared when removed, reloaded or the tab closes.
 
 ```csv
 videoId,time,author,text
@@ -97,35 +108,35 @@ tIBG9ymUNFU,1:05:08,海星,👏
 {"videoId":"E_DAFCbFGzs","messages":[{"time":590.5,"author":"Lumi","text":"🩵"}]}
 ```
 
-## 跟拍與演出燈光
+## Beat tracking and show lighting
 
-- 右下角的「跟拍」可以切換節奏來源。預設用曲目的估計 BPM 和 YouTube 播放位置、倍速來推算拍點。全場共用同一拍與揮棒方向，前後排有些微延遲。一般模式每拍換一次方向，沉靜模式每兩拍換一次方向。
-- 使用喇叭時，開啟「麥克風跟拍」並允許瀏覽器收音。音樂會控制觀眾的揮棒速度、手持螢光棒和舞台光脈衝。音訊在本機即時分析，不儲存、不上傳。關閉開關、切換到手動打拍、隱藏或關閉分頁時會停止收音。
-- 設定裡的亮條會顯示重拍。穩定收音約 4 到 6 秒後，螢光棒會逐漸對齊鼓點，在重拍時抬起、變亮。沉靜模式保留慢搖。戴耳機時選「點 4 下打拍子」，最後一次點按會定下拍點。按「重設」或切歌可清除手動速度。
-- `src/tempo.ts` 以頻譜變化估計 70 至 200 BPM 與拍點。沒有穩定節奏時回到預設速度。談話、環境噪音及切分音可能造成誤判。跟拍只影響本機動畫。瀏覽器麥克風功能需要 localhost 或 HTTPS。
-- 「環境光跟隨影片」預設開啟。支援 [Region Capture](https://developer.chrome.com/docs/web-platform/region-capture) 時，可到「設定 → 場館色調 → 自動」按「同步分頁燈色」，只選目前 LumiLive 分頁。瀏覽器授權後，網站每秒最多五次在裝置上分析舞台區的低解析度顏色，不錄影、不上傳。使用這項功能無須開啟麥克風。
-- 開啟分頁取色時，燈光分成左、右、頂燈與台前四區。光束、反光、布景與觀眾席會跟隨鄰近區域。四區的顏色從獲授權的縮小畫面估計，字幕、鏡頭切換或播放器提示可能影響判色。
-- 若未開啟分頁同步、裝置不支援或畫面無法判色，會使用內建時間表和場景配色。可手動選藍紫、冰藍、粉紅、紅、暖金或白光，換場時回到自動。手動指定的全場螢光棒顏色會優先於場館燈光。
-- `src/house-beams.ts` 讓燈光掃向觀眾席，同步模擬空氣散射、鏡頭光暈和人物輪廓反光。可調低「舞台光束」或開啟「減少動態效果」來關閉掃光。所有燈效都繪製在原生播放器後方。
+- **Beat** at the bottom right picks the rhythm source. By default the beat comes from the song's estimated BPM, YouTube's playback position and speed. The whole house shares one beat and waving direction, with slight delays between rows. Normal mode changes direction every beat, calm mode every two beats.
+- With speakers, turn on **Microphone beat tracking** and allow the browser to listen. The music then drives the audience's waving speed, your penlight and the stage light pulses. Audio is analysed live on your device and never stored or uploaded. Listening stops when you turn it off, switch to tapping, or hide or close the tab.
+- The bar in settings shows strong beats. After 4–6 seconds of steady input the penlights lock onto the drums, lifting and brightening on strong beats; calm mode keeps its slow sway. With headphones, choose **Tap 4 times**; the last tap sets the beat. **Reset** or changing songs clears a tapped tempo.
+- `src/tempo.ts` estimates 70–200 BPM and beat times from spectral change, falling back to the preset tempo without a steady rhythm. Talking, room noise and syncopation can confuse it. Beat tracking only affects local animation. Browser microphone access needs localhost or HTTPS.
+- **Ambient light follows the video** is on by default. Where [Region Capture](https://developer.chrome.com/docs/web-platform/region-capture) is supported, go to **Settings → Venue tone → Auto → Sync tab colours** and choose only the current LumiLive tab. Once allowed, the site analyses low-resolution colour from the stage area on your device up to five times a second, without recording or uploading, and without the microphone.
+- With tab colour capture, lighting is split into left, right, overhead and stage-edge zones, and beams, reflections, scenery and audience follow the nearest zone. Colours are estimated from the reduced image you allowed; subtitles, camera cuts or player notices can affect them.
+- Without tab sync, on unsupported devices or when colours can't be read, the built-in timeline and scene colours are used. You can pick blue-violet, ice blue, pink, red, warm gold or white by hand; it returns to Auto when the show changes. A house penlight colour you choose takes priority over venue lighting.
+- `src/house-beams.ts` sweeps light over the audience and simulates haze, lens glow and rim light on the people. Lower **Stage beams** or turn on **Reduce motion** to stop the sweeps. All lighting is drawn behind the native player.
 
-### 把燈光帶到手機
+### Bringing the lights to your phone
 
-1. 在電腦開啟「設定 → 場館色調 → 自動 → 同步分頁燈色」，選取目前的 LumiLive 分頁。勾選「記下本場燈色」後再播放。預設不勾選。
-2. 播放期間每兩秒記下左右兩側、天花板和台前各一個預設場館色號。每區有 16 種顏色，超長片段會降低換色頻率。暫停、緩衝、切換影片和關閉分頁同步都會暫停記錄。不同影片分開暫存，重整或關閉分頁會清空草稿。
-3. 按「存到我的歌單」。正在聽「其他」的曲目時會更新該筆，保留先前記下的其他時段。同一時段以新配色為準。從內建場次存入則新增一筆。點左下的「歌單」，開啟「其他 → 分享」，在手機打開連結。自動模式依時間切換儲存的配色，沒有記錄的時間沿用原場景。手動色調和即時分頁取色優先。連結中的燈色時間軸可能透露觀看過的片段，僅分享給你信任的人。
-4. 想移除時在該曲選「⋯ → 編輯」，取消「保留儲存的燈色」後儲存。先前分享的連結仍含原始設定。
+1. On a computer, turn on **Settings → Venue tone → Auto → Sync tab colours** and choose the current LumiLive tab. Tick **Record this show's colours**, then play. It is unticked by default.
+2. While playing, one preset venue colour code is recorded every two seconds for each of the left and right sides, ceiling and stage edge, from 16 colours per zone; very long sections change colour less often. Pausing, buffering, switching video and turning off tab sync pause recording. Videos are kept separately, and reloading or closing the tab clears the draft.
+3. Press **Save to my setlist**. When an **Other** song is playing, it updates that entry and keeps earlier recorded times, with new colours winning for the same time; from a built-in show it adds a new entry. Click **Setlist**, open **Other → Share**, and open the link on your phone. Auto mode switches the saved colours by time and uses the original scene where nothing was recorded. Manual tone and live tab colours take priority. The colour timeline in a link may reveal which parts you watched, so share it only with people you trust.
+4. To remove it, choose **⋯ → Edit** on the song, untick **Keep saved colours** and save. Links shared before still contain the original settings.
 
-## 舞台與影音
+## Stage and media
 
-- `src/player-layout.ts` 依照場館空間和操作列位置，讓影片與柔光共用同一組整數座標。空間足夠時，橫片以 16 × 9、直片以 9 × 16 為單位調整大小，避免寬高分開取整產生底部細線。[YouTube 規定播放器至少為 200 × 200](https://developers.google.com/youtube/terms/required-minimum-functionality)。直片可用高度或橫片可用寬度不足 356 像素時，播放器內可能留有窄黑邊。
-- `src/stage-diffusion.ts` 在 WebGL 場館內柔化每支影片下方的舞台。直片兩側也有漸進模糊，靠近肩膀的範圍較寬。只取樣網站繪製的場景，原始影片和操作區保持清晰。
-- `src/venue.ts` 使用偏軸透視，讓螢光棒、弧形台前延伸區和棚架產生不同幅度的視差。手機橫拿看直式歌回時，兩側座位逐漸升高，中間留出舞台前緣。影像本身是原本的 2D 鏡頭。
-- 前排螢光棒會揮過兩側燈架與舞台台階。觀眾的手臂依照座位與影片邊界調整揮棒弧度。第一人稱的手持光棒在寬畫面從側邊揮入，空間不足時改從下方揮入，保留完整的 YouTube 畫面。
-- `src/player.ts` 保留單一官方 YouTube iframe。網站不下載、重製或另行播放影音。光束、螢光棒和場館介面留在播放區外，參考 [YouTube 播放器規範](https://developers.google.com/youtube/terms/required-minimum-functionality)。
-- `src/studio.ts` 為歌回固定鏡位繪製延伸布景，讓白色平台、螢光棒和菱形頂燈接到畫面兩側。`src/cues.ts` 與 `src/lighting.ts` 編排播放器外部的光暈與投光。封面、控制列、字幕和鏡位變化都可能使邊界明顯。可在設定中降低光束強度或減少動態。
-- Vite 開發與預覽使用 `/room`，正式站使用 [Vercel WebSocket](https://vercel.com/docs/functions/websockets) 的 `/api/room`。開啟入場表單時，瀏覽器才會連線，依影片識別碼的 SHA-256 摘要分房。沒有入座就關閉面板，或登出座位會斷線。多人座位遇到連線中斷會自動重連，座位編號可能改變。正式站的座區編號對應暫時的執行個體，多個個體之間各自獨立。YouTube 聊天室獨立運作。公開使用前應另確認 [ミリプロ指引](https://milpr.com/guideline) 和適用的播放權利。
+- `src/player-layout.ts` places the video and its glow on the same whole-pixel grid, based on the venue space and control bar. When there is room, landscape video is sized in 16 × 9 steps and vertical in 9 × 16 steps, so rounding never leaves a thin line at the bottom. [YouTube requires a player of at least 200 × 200](https://developers.google.com/youtube/terms/required-minimum-functionality). When vertical video has less than 356 px of height, or landscape less than 356 px of width, the player may show narrow black bars.
+- `src/stage-diffusion.ts` softens the stage beneath each video inside the WebGL venue. Vertical video also gets a graduated blur at the sides, wider near the shoulders. It only samples the scene the site draws; the video and controls stay sharp.
+- `src/venue.ts` uses an off-axis projection so penlights, the curved apron and the truss show different amounts of parallax. With a phone sideways on a vertical stream, the side seats rise and leave the stage edge clear in the middle. The video itself is the original 2D camera.
+- Front-row penlights sweep past the side light rigs and stage steps. Audience arms adapt their arc to their seat and the video edge. The first-person penlight swings in from the side on wide screens and from below when space is short, keeping the whole YouTube player visible.
+- `src/player.ts` keeps a single official YouTube iframe. The site does not download, reproduce or separately play any audio or video. Beams, penlights and venue interface stay outside the player area, following the [YouTube player requirements](https://developers.google.com/youtube/terms/required-minimum-functionality).
+- `src/studio.ts` draws extended scenery for fixed-camera streams so the white platform, penlights and diamond-shaped overhead lights continue to both sides. `src/cues.ts` and `src/lighting.ts` choreograph the glow and floodlights outside the player. Thumbnails, control bars, subtitles and camera changes can make the edges noticeable; lower beam strength or reduce motion in settings.
+- Vite dev and preview use `/room`; the live site uses `/api/room` over [Vercel WebSocket](https://vercel.com/docs/functions/websockets). The browser only connects when the entry form opens, and rooms are grouped by a SHA-256 digest of the video ID. Closing the panel without sitting, or leaving your seat, disconnects. Multiplayer seats reconnect automatically after a dropped connection, and the seat number may change. On the live site, block numbers belong to temporary instances, which are independent of each other. YouTube chat works separately. Before public use, check the [ミリプロ guidelines](https://milpr.com/guideline) and the applicable playback rights.
 
-## 驗證
+## Testing
 
 ```sh
 npm run build
@@ -134,4 +145,4 @@ npm test
 node tests/microphone.mjs
 ```
 
-測試涵蓋暱稱驗證、座位回收、重新連線、跨分頁應援、節奏估計、四種語言、沉靜模式、手機轉向、播放區尺寸、四個音箱的投影範圍、分段連播、兩個獨立觀眾的歌單編輯與分享。燈色和麥克風整合測試使用合成色塊與鼓點，不會擷取實際螢幕或麥克風。`tests/chat.mjs` 模擬 Google 登入與 YouTube 的回應，測試前排氣泡、重複訊息、公開發言、權限錯誤、直播切換和手機操作。自動測試不會發送公開訊息。實際授權、直播可用性及公開留言需另行使用獲授權的測試直播驗證。
+The tests cover nickname validation, seat reuse, reconnection, cross-tab cheers, tempo estimation, four languages, calm mode, phone rotation, player sizes, the projection of the four speakers, chapter autoplay, the audience layout, and setlist editing and sharing between two independent viewers. Light-colour and microphone integration tests use synthetic colour patches and drum beats and never capture a real screen or microphone. `tests/chat.mjs` simulates Google sign-in and YouTube responses to test front-row bubbles, duplicate messages, public posting, permission errors, stream changes and phone use. Automated tests never send public messages. Real authorisation, stream availability and public comments need a separately authorised test stream.
