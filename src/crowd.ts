@@ -40,9 +40,20 @@ function silhouette(arm: boolean) {
   const positions: number[] = []
   const parts: number[] = []
   const indices: number[] = []
+  const compact: number[] = []
   function loft(part: number, sides: number, rows: Ring[], x = 0) {
+    // Reuse the full mesh's vertices and normals. Skip alternate sides on
+    // clothing and heads, keeping the entire illuminated tube unchanged.
+    const segments = part === 4 ? sides : Math.max(4, Math.ceil(sides / 2))
     for (const [k, [y, w, d = w, z = 0]] of rows.entries()) {
       const start = parts.length
+      if (k) {
+        for (let j = 0; j < segments; j++) {
+          const a = start + Math.round(j * sides / segments)
+          const b = start + Math.round((j + 1) * sides / segments) % sides
+          compact.push(a - sides, b - sides, a, b - sides, b, a)
+        }
+      }
       for (let i = 0; i < sides; i++) {
         const a = (i * Math.PI * 2) / sides
         positions.push(x + Math.sin(a) * w, y, z + Math.cos(a) * d)
@@ -141,6 +152,7 @@ function silhouette(arm: boolean) {
   }
   // Keep the individual fingers out of the draw range while holding a stick.
   const gripCount = indices.length
+  const compactGrip = compact.length
   if (arm) {
     for (const [i, tip] of [1.002, 1.014, 1, 0.977].entries()) {
       const z = (1.5 - i) * 0.022
@@ -162,7 +174,23 @@ function silhouette(arm: boolean) {
   geo.setIndex(indices)
   geo.setDrawRange(0, gripCount)
   geo.computeVertexNormals()
-  return geo
+  // The two arms share this index buffer. Upload only on quality changes.
+  const index = geo.getIndex()!
+  const full = index.array.slice()
+  let reduced = false
+  return {
+    geo,
+    setCompact(enabled: boolean) {
+      if (enabled === reduced) return
+      reduced = enabled
+      index.array.set(enabled ? compact : full)
+      index.needsUpdate = true
+      geo.setDrawRange(0, enabled ? compactGrip : gripCount)
+    },
+    get total() {
+      return reduced ? compact.length : full.length
+    },
+  }
 }
 
 const pose = /* glsl */ `
@@ -1001,10 +1029,11 @@ export function createCrowd(house: ReturnType<typeof houseBeams>) {
     root.add(mesh)
     return mesh
   }
-  batch(silhouette(false), 'body')
+  const body = silhouette(false)
+  const people = batch(body.geo, 'body')
   const arm = silhouette(true)
-  const firstArm = batch(arm, 'arm')
-  const secondArm = batch(arm, 'arm', true)
+  const firstArm = batch(arm.geo, 'arm')
+  const secondArm = batch(arm.geo, 'arm', true)
   const plane = new THREE.PlaneGeometry(2, 2)
   const glow = batch(plane, 'halo')
   const secondGlow = batch(plane, 'halo', true)
@@ -1085,6 +1114,11 @@ export function createCrowd(house: ReturnType<typeof houseBeams>) {
   return {
     root,
     count: heads.length,
+    setCompact(enabled: boolean) {
+      body.setCompact(enabled)
+      arm.setCompact(enabled)
+      people.geometry.setDrawRange(0, body.total)
+    },
     set sideSeating(value: boolean) {
       if (!!uniforms.sideSeating.value === value) return
       uniforms.sideSeating.value = value ? 1 : 0
@@ -1120,7 +1154,7 @@ export function createCrowd(house: ReturnType<typeof houseBeams>) {
       updateVisible(camera)
       const clapping = uniforms.applause.value > 0 || uniforms.handClap.value.x > 0
       secondArm.geometry.instanceCount = clapping ? firstArm.geometry.instanceCount : uniforms.pairedCount.value
-      firstArm.geometry.setDrawRange(0, clapping ? Infinity : arm.drawRange.count)
+      firstArm.geometry.setDrawRange(0, clapping ? arm.total : arm.geo.drawRange.count)
       secondArm.geometry.setDrawRange(0, firstArm.geometry.drawRange.count)
       glow.visible = secondGlow.visible = uniforms.applause.value < 0.8
     },

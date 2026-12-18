@@ -1,3 +1,4 @@
+import { RenderBudget } from './render-budget'
 import type { PlayerLayout } from './player-layout'
 import { Penlight } from './penlight'
 import { Rhythm } from './rhythm'
@@ -64,8 +65,7 @@ export class Venue {
   private spill = document.getElementById('spill')!
   private color = ''
   private input = new T.Vector2()
-  private lowFps = 0
-  private resolution = 1
+  private budget = new RenderBudget()
   private last = 0
   private offset = new T.Vector2()
   private dragOrigin = new T.Vector2()
@@ -185,7 +185,7 @@ export class Venue {
 
   private sizeBuffer() {
     const { width, height } = this.layout
-    const ratio = this.resolution * Math.min(devicePixelRatio, 1.6, Math.sqrt(2900000 / (width * height)))
+    const ratio = this.budget.scale * Math.min(devicePixelRatio, 1.6, Math.sqrt(2900000 / (width * height)))
     if (this.width === width && this.height === height && this.renderer.getPixelRatio() === ratio)
       return false
     this.width = width
@@ -325,15 +325,12 @@ export class Venue {
   }
   private render = (ms: number) => {
     if (document.hidden || ms - this.last < (this.reduced ? 95 : 15)) return
-    const delta = Math.min(0.12, (ms - this.last) * 0.001)
+    const elapsed = ms - this.last
+    const delta = Math.min(0.12, elapsed * 0.001)
     this.last = ms
-    // Avoid overloading integrated GPUs on high-density screens.
-    if (!this.reduced && this.resolution === 1) {
-      this.lowFps = delta > 0.046 ? this.lowFps + 1 : Math.max(this.lowFps - 2, 0)
-      if (this.lowFps > 28) {
-        this.resolution = 0.72
-        this.sizeBuffer()
-      }
+    if (!this.reduced && this.budget.sample(elapsed)) {
+      this.crowd.setCompact(this.budget.scale < 1)
+      this.sizeBuffer()
     }
     const songTime = this.player.sampleTime()
     if (this.encoreStart !== -Infinity) {
