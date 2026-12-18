@@ -339,9 +339,6 @@ footer {
   width: 18px;
   height: 18px;
 }
-#playback:is([data-state='paused'], [data-state='blocked']) svg {
-  margin-left: 3px;
-}
 #playback[data-state='blocked'] {
   box-shadow:
     0 0 0 4px #8d90ff59,
