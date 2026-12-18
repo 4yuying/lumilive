@@ -26,6 +26,14 @@ export class PlayerLayout {
   width = 1
   height = 1
 
+  private tiltStyle = ''
+  tilt(q: number, width: number) {
+    const style = q ? `matrix3d(1,0,0,${2*q/width},0,${1-Math.abs(q)},0,0,0,0,1,0,${q*width/2},0,0,1)` : ''
+    if (style === this.tiltStyle) return
+    this.tiltStyle = style
+    this.screen.style.transform = this.spill.style.transform = style
+  }
+
   constructor(private screen: HTMLElement) {
     this.venue = screen.parentElement!
     this.observer = new ResizeObserver(() => this.measure())

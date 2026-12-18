@@ -419,3 +419,15 @@
     height: 17px;
   }
 }
+.seat-picker {
+  margin-bottom: 10px;
+  gap: 5px;
+}
+.seat-picker button {
+  padding: 4px;
+  font-size: 13px;
+}
+.seat-picker button[aria-pressed="true"] {
+  background: #ddd9ff;
+  color: #181637;
+}

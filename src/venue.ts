@@ -24,7 +24,12 @@ export const views = [
   { name: '左側席', x: -10, y: 2.3, z: 19, size: 0.51, note: '從左側看向主舞台' },
   { name: '右側席', x: 10, y: 2.3, z: 19, size: 0.51, note: '從右側看向主舞台' },
   { name: '二樓看台', x: 0, y: 6.5, z: 30, size: 0.39, note: '俯瞰整片螢光海' },
+  { name: '前排中央', x: 0, y: 1.65, z: 11, size: 0.62, note: '' },
+  { name: '中段走道', x: -5, y: 2.1, z: 18, size: 0.52, note: '' },
+  { name: '後排全景', x: 0, y: 3.8, z: 29, size: 0.41, note: '' },
 ]
+
+export const seatStart = views.findIndex((v) => v.name === '前排中央')
 
 export class Venue {
   readonly rhythm: Rhythm
@@ -86,11 +91,15 @@ export class Venue {
   get firstPerson() {
     return this.currentView === 0
   }
+  private perspective = new T.Matrix4()
+  get seated() {
+    return this.view >= seatStart
+  }
   get view() {
     return this.currentView
   }
   set view(next: number) {
-    const cut = this.firstPerson || next === 0
+    const cut = this.firstPerson || next === 0 || this.seated || next >= seatStart
     this.currentView = next
     this.input.set(0, 0)
     this.offset.set(0, 0)
@@ -148,12 +157,13 @@ export class Venue {
   }
 
   private down = (e: PointerEvent) => {
-    if (!e.isPrimary || e.button !== 0) return
+    if (this.seated || !e.isPrimary || e.button !== 0) return
     this.dragId = e.pointerId
     this.dragOrigin.set(e.clientX, e.clientY)
     this.canvas.setPointerCapture(e.pointerId)
   }
   private move = (e: PointerEvent) => {
+    if (this.seated) return
     if (this.dragId === e.pointerId) {
       this.input.set(
         ((this.dragOrigin.x - e.clientX) / this.width) * 13,
@@ -261,6 +271,21 @@ export class Venue {
     const m = this.camera.projectionMatrix
     m.elements[8] = (w - width - 2 * left - 2 * eye.x * scale) / w
     m.elements[9] = (2 * (centerY - h * 0.5 + (4.5 * stretch - eye.y) * scale)) / h
+    // Project the DOM screen and the stage through the same horizontal
+    // perspective. Keep the near edge full height and both edges in bounds.
+    const q = -Math.sign(preset.x) * Math.min(Math.abs(preset.x) * 0.016, 0.12, width / w * 0.25)
+    this.layout.tilt(q, width)
+    if (q) {
+      const cx = (2 * left + width) / w - 1, cy = 1 - 2 * centerY / h
+      const r = width / w, a = q / r, b = 1 - a * cx, s = 1 - Math.abs(q)
+      this.perspective.set(
+        1 + cx * a, 0, 0, q * r + cx * (b - 1),
+        cy * a, s, 0, cy * (b - s),
+        a, 0, 1, b - 1,
+        a, 0, 0, b,
+      )
+      m.premultiply(this.perspective)
+    }
     this.camera.projectionMatrixInverse.copy(m).invert()
   }
 
@@ -420,6 +445,7 @@ export class Venue {
     this.renderer.setAnimationLoop(null)
     this.stopEncore()
     this.cheerBar?.style.removeProperty('--heat')
+    this.layout.tilt(0, 1)
     this.layout.onResize = undefined
     this.canvas.removeEventListener('pointerdown', this.down)
     this.canvas.removeEventListener('pointermove', this.move)

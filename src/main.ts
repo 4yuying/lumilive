@@ -30,7 +30,7 @@ import type { Mood } from './cues'
 import { effectModes, profileNames, type EffectMode } from './show-profile'
 import { Room, type Cheer } from './room'
 import { stickColors as colors, blueEnd, violetEnd } from './penlight-colors'
-import { Venue, views } from './venue'
+import { Venue, views, seatStart } from './venue'
 import { cheerButtons, react } from './reactions'
 import { cheerControls } from './cheer-controls'
 import { detectLocale, locale, languages, setLocale, t } from './i18n'
@@ -362,7 +362,7 @@ function updatePresence() {
       document.body.style.setProperty('--stick', player.song.sticks ?? stick)
     }
     if (!form.isConnected) return
-    if (venue && !before) {
+    if (venue && !before && !venue.seated) {
       venue.view = 0
       el('#view span').textContent = t(views[0].name)
     }
@@ -489,6 +489,28 @@ function resetEntryLogin(message = '') {
   button.disabled = false
   el('.entry-google [role="status"]').textContent = message
 }
+function seatPicker() {
+  if (!venue) return
+  const group = document.createElement('div')
+  group.className = 'seat-actions seat-picker'
+  group.setAttribute('role', 'group')
+  group.setAttribute('aria-label', t('切換視角'))
+  views.slice(seatStart).forEach((v, index) => {
+    const btn = document.createElement('button')
+    btn.type = 'button'
+    btn.className = 'secondary'
+    btn.textContent = t(v.name)
+    btn.setAttribute('aria-pressed', String(venue!.view === seatStart + index))
+    btn.onclick = () => {
+      venue!.view = seatStart + index
+      el('#view span').textContent = t(v.name)
+      if (opened === 'views') closePanel()
+      else for (const option of group.children) option.setAttribute('aria-pressed', String(option === btn))
+    }
+    group.append(btn)
+  })
+  contents.prepend(group)
+}
 function renderJoin() {
   const editing = !!room.nickname
   contents.innerHTML = `
@@ -506,6 +528,7 @@ function renderJoin() {
         ${editing ? '' : '<button id="local-seat" type="submit" class="secondary">' + t('只在本機入座') + '</button>'}
       </div>
     </form>`
+  seatPicker()
   el('#joinform button').prepend(createElement(Ticket))
   const name = el<HTMLInputElement>('#nickname')
   name.value = room.nickname
@@ -871,7 +894,7 @@ function openPanel(which: string) {
       }
     }
     choices(
-      views.map((v, i) => ({
+      views.slice(0, seatStart).map((v, i) => ({
         title: t(v.name),
         subtitle: !i && room.self ? seat(room.self.seat) + ' · ' + t('我的座位') : t(v.note),
       })),
@@ -881,9 +904,10 @@ function openPanel(which: string) {
         el('#view span').textContent = t(views[i].name)
       },
     )
+    seatPicker()
     contents.insertAdjacentHTML(
       'beforeend',
-      '<p class="fine">' + t('拖曳舞台兩側或螢光海，就能左右探身。') + '</p>',
+      '<p class="fine">' + t(venue.seated ? '已鎖定座位視角' : '拖曳舞台兩側或螢光海，就能左右探身。') + '</p>',
     )
   }
   // Fit the iframe and the newly opened panel in the same turn. Otherwise

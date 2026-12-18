@@ -1624,9 +1624,14 @@ async function checkActions(page) {
 }
 async function validate(page, label) {
   const issues = await page.evaluate(() => {
-    const screen = document.querySelector('#ytstage').getBoundingClientRect()
+    const player = document.querySelector('#ytstage')
+    const screen = player.getBoundingClientRect()
     const venue = document.querySelector('#venue').getBoundingClientRect()
     const issues = []
+    // Perspective introduces subpixel rounding. Check both the original
+    // player aspect and the projected envelope against the full frame.
+    if (Math.abs(screen.width - player.offsetWidth) > 0.5 || Math.abs(screen.height - player.offsetHeight) > 0.5)
+      issues.push('projected screen dimensions changed')
     const spill = document.querySelector('#spill')
     const edge = spill.getBoundingClientRect()
     const glow = spill.querySelector('.floor-glow')
@@ -1641,9 +1646,9 @@ async function validate(page, label) {
       }
     }
     if (
-      screen.width < 200 ||
-      screen.height < 200 ||
-      screen.left < venue.left ||
+      player.offsetWidth < 200 ||
+      player.offsetHeight < 200 ||
+      screen.left < venue.left - 1e-9 ||
       screen.top < venue.top ||
       screen.right > venue.right + 1 ||
       screen.bottom > venue.bottom + 1
@@ -1654,10 +1659,10 @@ async function validate(page, label) {
     if (
       document.querySelector('#venue.portrait') &&
       screen.height >= 368 &&
-      screen.width * 16 !== screen.height * 9
+      player.offsetWidth * 16 !== player.offsetHeight * 9
     )
       issues.push('rounded portrait player can leave a black row')
-    if (!document.querySelector('#venue.portrait') && screen.width >= 368 && screen.width * 9 !== screen.height * 16)
+    if (!document.querySelector('#venue.portrait') && screen.width >= 368 && player.offsetWidth * 9 !== player.offsetHeight * 16)
       issues.push('rounded landscape player can leave a black row')
     const items = [
       ...document.querySelectorAll(
@@ -1717,6 +1722,20 @@ try {
   const b = await visit(390, 844, true)
   assert.match(await a.locator('iframe').getAttribute('src'), /qKUB-P6qfAU.*start=358.*end=552/)
   assert.match(await a.locator('#artist').getAttribute('href'), /qKUB-P6qfAU&t=358s/)
+  for (const page of [a, b]) {
+    const frame = await page.locator('#ytstage').elementHandle()
+    for (const index of [0, 1, 2]) {
+      await page.locator('#view').press('Enter')
+      await page.locator('.seat-picker button').nth(index).click()
+      await page.waitForSelector('#panel', { state: 'hidden' })
+      await validate(page, 'locked seat ' + index)
+      assert.ok(await frame.evaluate((node) => node.isConnected), 'switching seats keeps the player')
+      assert.equal(await page.locator('#screen').evaluate((node) => !!node.style.transform), index === 1)
+      await page.locator('#view').press('Enter')
+      assert.equal(await page.locator('.seat-picker button').nth(index).getAttribute('aria-pressed'), 'true')
+      await page.locator('.choice').first().click()
+    }
+  }
   await a.click('#view')
   assert.equal(await a.inputValue('#lift'), '66')
   await a.press('#lift', 'ArrowDown')
