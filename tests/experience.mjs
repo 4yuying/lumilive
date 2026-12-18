@@ -749,6 +749,8 @@ async function quietPhone() {
   assert.match(await page.getAttribute('#ytstage', 'src'), /controls=0.*disablekb=1.*fs=0/)
   await page.tap('#close')
   await mockPlayer(page, 20)
+  const nativeInput = () => page.locator('#ytstage').evaluate((frame) => getComputedStyle(frame).pointerEvents)
+  assert.equal(await nativeInput(), 'none')
   assert.equal(await page.getAttribute('#playback', 'aria-label'), '播放')
   await page.tap('#playback')
   assert.equal(await page.getAttribute('#playback', 'aria-label'), '暫停')
@@ -808,6 +810,7 @@ async function quietPhone() {
   assert.match(await page.getAttribute('#ytstage', 'src'), /controls=1.*disablekb=0.*fs=1.*start=20/)
   assert.equal(await page.getAttribute('#playback', 'data-state'), 'paused')
   await page.tap('#playback')
+  assert.equal(await nativeInput(), 'auto')
   await page.evaluate(() => window.mockPlayer.captionsReady())
   assert.deepEqual(await page.evaluate(() => window.mockPlayer.dismissed), [])
   await page.tap('#settings')
@@ -815,6 +818,7 @@ async function quietPhone() {
   await page.tap('#close')
   assert.match(await page.getAttribute('#ytstage', 'src'), /controls=0.*disablekb=1.*start=20/)
   assert.equal(await page.getAttribute('#playback', 'data-state'), 'playing')
+  assert.equal(await nativeInput(), 'none')
   await observeStage(page)
   await page.evaluate(() => (window.mockPlayer.seconds = 247))
   await page.waitForFunction(() => window.studioView.lights.applause > 0.9)
@@ -1622,6 +1626,13 @@ async function checkActions(page) {
   await page.waitForFunction(() => window.studioView.lights.handClap.lengthSq() === 0)
   assert.equal(await page.locator('#fx > *').count(), 0)
 }
+// Let Chromium commit the resized cross-origin iframe's hit-test area.
+async function settleSeatMenu(page) {
+  await page.evaluate(() => new Promise((done) =>
+    requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(() => done()))),
+  ))
+}
+
 async function validate(page, label) {
   const issues = await page.evaluate(() => {
     const player = document.querySelector('#ytstage')
@@ -1726,14 +1737,17 @@ try {
     const frame = await page.locator('#ytstage').elementHandle()
     for (const index of [0, 1, 2]) {
       await page.locator('#view').press('Enter')
+      await settleSeatMenu(page)
       await page.locator('.seat-picker button').nth(index).click()
       await page.waitForSelector('#panel', { state: 'hidden' })
       await validate(page, 'locked seat ' + index)
       assert.ok(await frame.evaluate((node) => node.isConnected), 'switching seats keeps the player')
       assert.equal(await page.locator('#screen').evaluate((node) => !!node.style.transform), index === 1)
       await page.locator('#view').press('Enter')
+      await settleSeatMenu(page)
       assert.equal(await page.locator('.seat-picker button').nth(index).getAttribute('aria-pressed'), 'true')
       await page.locator('.choice').first().click()
+      await page.waitForSelector('#panel', { state: 'hidden' })
     }
   }
   await a.click('#view')

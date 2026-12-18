@@ -220,9 +220,9 @@ export class StagePlayer {
   onEnded?: () => void
   onUnavailable?: () => void
   state: 'loading' | 'paused' | 'playing' | 'buffering' | 'blocked' | 'ended' | 'error' = 'loading'
-  private minimalPreference?: boolean
+  private minimalPreference = true
   get minimal() {
-    return this.minimalPreference ?? !(this.song.linked && this.song.chat)
+    return this.minimalPreference
   }
   private player?: YT.Player
   private apiScript?: HTMLScriptElement
@@ -346,6 +346,14 @@ export class StagePlayer {
     if (this.state === 'ended' && (state === 'buffering' || state === 'playing')) this.selection++
     if (state === 'paused' && this.state === 'buffering' && this.presetStart) this.presetStart = 'cued'
     this.state = state
+    // Leave native input available when the API cannot drive playback.
+    const frame = this.host.querySelector('iframe')
+    if (frame) {
+      const venueControls = this.minimal && this.ready && state !== 'blocked' && state !== 'error'
+      frame.style.pointerEvents = venueControls ? 'none' : ''
+      if (venueControls) frame.tabIndex = -1
+      else frame.removeAttribute('tabindex')
+    }
     if (state === 'playing' || state === 'paused') this.settleAlignment()
     if (state === 'playing') {
       this.played = true
@@ -619,7 +627,6 @@ export class StagePlayer {
   change(song: Song) {
     this.failedSeek = this.seekRecovery = undefined
     this.selection++
-    const previousMinimal = this.minimal
     const rolling = this.state === 'ended' && this.player?.getPlayerState() === YT.PlayerState.PLAYING
     const reuse =
       this.song.id === song.id &&
@@ -634,11 +641,6 @@ export class StagePlayer {
     this.namedChapter = this.chapter
     this.litTime = this.chapter ? song.start - this.chapter.start : null
     this.updateLink(song.start)
-    if (previousMinimal !== this.minimal) {
-      this.resume = true
-      this.rebuild(song.start)
-      return
-    }
     if (this.ready && this.player) {
       this.player.getIframe().title = playerTitle(song)
       if (reuse) {

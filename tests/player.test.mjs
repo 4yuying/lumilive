@@ -16,14 +16,14 @@ function setup(t, hash = '') {
     },
   }
   globalThis.document = {
-    createElement: () => ({ remove() {} }),
+    createElement: () => ({ style: {}, remove() {}, removeAttribute(key) { delete this[key] } }),
     head: { append: (script) => scripts.push(script) },
   }
   t.after(() => {
     for (const key of ['window', 'location', 'history', 'document', 'YT', 'onYouTubeIframeAPIReady'])
       delete globalThis[key]
   })
-  const host = { replaceChildren: (frame) => frames.push(frame) }
+  const host = { querySelector: () => frames.at(-1), replaceChildren: (frame) => frames.push(frame) }
   const open = () => new StagePlayer(host, () => {})
   const start = () => Number(new URL(frames.at(-1).src).searchParams.get('start'))
   function loadApi() {
@@ -34,6 +34,7 @@ function setup(t, hash = '') {
           players.push(this)
           this.seconds = start()
           this.ready = () => events.onReady({ target: this })
+          this.block = () => events.onAutoplayBlocked()
           this.fail = (data) => events.onError({ target: this, data })
           this.buffer = () => events.onStateChange({ data: 3, target: this })
           this.playVideo = () => events.onStateChange({ data: 1, target: this })
@@ -53,8 +54,23 @@ function setup(t, hash = '') {
     }
     window.onYouTubeIframeAPIReady()
   }
-  return { player: open(), open, scripts, players, start, loadApi }
+  return { player: open(), open, scripts, players, start, loadApi, frames }
 }
+
+test('venue controls release the player when playback is blocked or fails', (t) => {
+  const { frames, players, loadApi } = setup(t)
+  loadApi()
+  const [frame] = frames
+  const [api] = players
+  api.ready()
+  assert.equal(frame.style.pointerEvents, 'none')
+  api.block()
+  assert.equal(frame.style.pointerEvents, '')
+  api.playVideo()
+  assert.equal(frame.style.pointerEvents, 'none')
+  api.fail(150)
+  assert.equal(frame.style.pointerEvents, '')
+})
 
 for (const id of ['N6iEdW5cpzk', 'tIBG9ymUNFU']) {
   test(id + ' shares the opening chapter and keeps it when changing controls', (t) => {
