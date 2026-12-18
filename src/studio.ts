@@ -527,7 +527,11 @@ export function studioScenery(lights: ShowLights, roseSet: boolean) {
     shader.uniforms.extension = extension
     shader.uniforms.stageGrade = { value: lights.grade }
     shader.uniforms.zones = { value: lights.zones }
+    shader.vertexShader =
+      'varying float wallX;\n' +
+      shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n wallX=position.x;')
     shader.fragmentShader =
+      'varying float wallX;\n' +
       spatialLight +
       'uniform vec4 motion; uniform mat3 stageGrade; uniform bool rose; uniform bool nativePalette; uniform bool sensing; uniform bool extension;\n' +
       shader.fragmentShader
@@ -561,7 +565,8 @@ export function studioScenery(lights: ShowLights, roseSet: boolean) {
           float tint = sensing ? .08+.85*smoothstep(.035,.53,chroma) : (nativePalette ? 0. : 1.);
           vec2 metres=vec2(horizontal*24.,9.-p.y*.01);
           vec3 localGrade=rigLight(wall,stageGrade * wall,metres);
-          gl_FragColor.rgb = mix(wall, max(vec3(0.),localGrade),tint);`,
+          vec3 lit = mix(wall, max(vec3(0.),localGrade),tint);
+          gl_FragColor.rgb = mix(lit, vec3(.023,.028,.097),smoothstep(23.,34.,abs(wallX)));`,
         )
   }
   // The innermost pair is slightly left of the optical centre. Offset
@@ -599,7 +604,9 @@ export function studioScenery(lights: ShowLights, roseSet: boolean) {
     1024,
     1594,
   ]
-  const wall = new T.PlaneGeometry(48, 24, 192, heights.length - 1)
+  // A side seat or a docked menu can expose more than 24 m on one side.
+  // Reflect only the outer wall, leaving the calibrated centre at 25 cm intervals.
+  const wall = new T.PlaneGeometry(100, 24, 192 + 4, heights.length - 1)
   const uv = wall.getAttribute('uv')
   const position = wall.getAttribute('position')
   const terraces = terraceLights(motion, false, lights, rose, nativePalette, extension)
@@ -631,7 +638,10 @@ export function studioScenery(lights: ShowLights, roseSet: boolean) {
     closeTerraces.visible = portrait
     const columns = wall.parameters.widthSegments + 1
     for (let i = 0; i < uv.count; i++) {
-      const u = (i % columns) / (columns - 1)
+      const column = (i % columns) - (columns - 1) / 2
+      const outer = Math.abs(column) > 96
+      const x = outer ? Math.sign(column) * (Math.abs(column) === 97 ? 3400 : 5000) : column * 25
+      const u = 0.5 + (outer ? Math.sign(column) * 1400 : x) / 4800
       const row = Math.floor(i / columns)
       const y = heights[row]
       const shift =
@@ -640,7 +650,6 @@ export function studioScenery(lights: ShowLights, roseSet: boolean) {
       const deck = deckAt(u - 0.5, rose.value)
       const landscapeY = deckIndex >= 0 ? deck[deckIndex] : y
       const projectedY = portrait ? closeHeights[row] : landscapeY
-      const x = (u - 0.5) * 4800
       // The LED wall in the broadcast ends in the dark truss on the left.
       // Keep the full-width deck centred and ease this join out behind the PA.
       let align = 0
@@ -893,16 +902,18 @@ function terraceLights(
     }
   }
   const rows = portrait ? 5 : 3
+  // Widen by 10.08 m, a whole number of seats at both row spacings.
+  const end = 2380 + 1008
   for (let i = 0; i < rows; i++) {
     for (const side of [-1, 1]) {
       const deck = portrait ? portraitDeck : side < 0 ? leftDeck : rightDeck
       const band = (deck[2] - deck[1]) / rows
       const edge = 430 + (i * 86) / (rows - 1)
-      row(side < 0 ? -2380 : edge, side < 0 ? -edge : 2380, deck[1] + band * (i + 0.87), 21, 31, i * Math.PI)
+      row(side < 0 ? -end : edge, side < 0 ? -edge : end, deck[1] + band * (i + 0.87), 21, 31, i * Math.PI)
     }
   }
   const front = (portrait ? portraitDeck : rightDeck)[3] + 65
-  for (let i = 0; i < 6; i++) row(-2380 + 23 * (i % 2), 2380, front + i * 56, 48, 62, i * 2.25)
+  for (let i = 0; i < 6; i++) row(-end + 23 * (i % 2), end, front + i * 56, 48, 62, i * 2.25)
   // The first upper row is at about 2.5 m in both crops. The last lower
   // row sits farther down the wall in portrait.
   const lastRowY = 9 - (front + 5 * 56) / 100
@@ -977,7 +988,7 @@ function terraceLights(
         vec2 p=base+size*(1.2*across*local.x+up*(.9*(local.y+.5)+.1*follow.y));
         float sweep=.5+.5*cos(motion.y*.5-abs(lightData.x)*.65+lightData.y*.42);
         brightness=(.79+.09*cos(phase*2.)+.19*sweep*sweep+.17*follow.y)*smoothstep(-2.8,.1,lightData.y)*(1.-motion.w*.24);
-        brightness*=visible;
+        brightness*=visible*(1.-smoothstep(23.,34.,abs(base.x)));
         if(rose) brightness*=1.06;
         gl_Position=projectionMatrix*modelViewMatrix*vec4(p,.009,1.);
       }`,

@@ -1,12 +1,12 @@
 import { spatialLight } from './spatial-light.ts'
 import * as T from 'three'
-import { houseOptics, type houseBeams } from './house-beams'
+import { houseOptics, type houseBeams } from './house-beams.ts'
 
 // A shallow thrust between the stage plane (z=0) and the front row (z=5).
 // The top, the bevel and two risers share a continuous strip of LEDs.
 export function stageApron(cue: T.Vector4, house: ReturnType<typeof houseBeams>['uniforms']) {
   const width = 46
-  const divisions = 184
+  const divisions = 184 + 2
   const profile = [
     // fraction of depth, height, distance along the material
     // Sample moving glints along the deck in the vertex shader.
@@ -26,7 +26,9 @@ export function stageApron(cue: T.Vector4, house: ReturnType<typeof houseBeams>[
   const positions = geometry.getAttribute('position')
   const uv = geometry.getAttribute('uv')
   for (let i = 0; i <= divisions; i++) {
-    const x = (i / divisions - 0.5) * width
+    // Extend the straight ends to the outer wall without stretching the
+    // bowed runway or adding subdivisions to the centre of the stage.
+    const x = i === 0 ? -50 : i === divisions ? 50 : ((i - 1) / (divisions - 2) - 0.5) * width
     const arc = 1 - T.MathUtils.smoothstep(Math.abs(x), 0, 10.5)
     for (const [row, [depth, y, v]] of profile.entries()) {
       const index = row * (divisions + 1) + i
@@ -115,18 +117,20 @@ export function stageApron(cue: T.Vector4, house: ReturnType<typeof houseBeams>[
         // The rim still catches light when the top is hidden at eye level.
         color+=reflected*(.36*exp(-band*10.)+.15*exp(-trim*15.));
         if(blur>.001) {
-          // Diffuse the sharp reflections into a soft pool of lavender light.
+          // Match the pearl studio floor or the cooler, darker concert deck.
           float light=.5-.5*cos(foot.x*2.5+.18*sin(time));
           vec3 haze=mix(vec3(.56,.54,.71),vec3(.78,.74,.86),light);
           haze=mix(haze,vec3(.72,.69,.82),smoothstep(1.7,2.5,abs(foot.x)));
           haze=mix(haze,vec3(.86,.92,1.),smoothstep(0.,.31,-foot.y));
+          haze=mix(vec3(.18,.25,.42)+tint*.21,haze,studio);
           color=mix(color,haze,blur);
         }
         vec3 lit=rigLight(color,grade*color,world.xy);
         float skirt=smoothstep(.82,1.38,y);
         // Light falls away beneath the lower LED to a matte navy surface.
         vec3 shadow=mix(vec3(.032,.034,.062),vec3(.012,.020,.102),smoothstep(1.20,2.2,y));
-        gl_FragColor=vec4(mix(lit,shadow,skirt),1.);
+        vec3 surface=mix(lit,shadow,skirt);
+        gl_FragColor=vec4(mix(surface,vec3(.023,.028,.097),smoothstep(23.,34.,x)),1.);
       }
     `,
   })

@@ -582,6 +582,51 @@ async function landscapePlayer() {
   assert.equal(await page.getAttribute('#playback', 'data-state'), 'playing')
   await page.close()
 }
+async function mobileStage() {
+  // A docked menu shifts the player left. Looking across the stage from
+  // the left seat then exposes the most distant part of the right wing.
+  const page = await visit(932, 320, true, '#live/landscape/abcdef12345')
+  await observeStage(page)
+  await page.evaluate(() => {
+    const style = document.documentElement.style
+    style.setProperty('--safe-left', '47px')
+    style.setProperty('--safe-right', '47px')
+    window.studioView.reduced = true
+    window.studioView.view = 3
+  })
+  await page.tap('#settings')
+  await page.waitForFunction(() => window.studioView.videoLeft < 200 && window.studioView.screenTilt > 0)
+  const spill = await page.locator('#spill').evaluate((el) => getComputedStyle(el, '::before').maskImage)
+  assert.notEqual(spill, 'none', 'wide mobile studio lights follow the player')
+  const edges = await page.evaluate(() => {
+    const { stage, camera } = window.studioView
+    return ['studio-backdrop', 'stage-apron'].map((name) => {
+      const mesh = stage.root.getObjectByName(name)
+      const { attributes, parameters } = mesh.geometry
+      return [0, parameters.widthSegments].map((i) =>
+        camera.position.clone().fromBufferAttribute(attributes.position, i).applyMatrix4(mesh.matrixWorld).project(camera).x,
+      )
+    })
+  })
+  for (const [left, right] of edges) assert.ok(left < -1 && right > 1, 'full-width wall and apron')
+  await page.close()
+
+  const vertical = await visit(926, 428, true, '#live/portrait/abcdef12345?scene=blue')
+  await observeStage(vertical)
+  const wings = await vertical.evaluate(() => {
+    const { stage, screenHalfWidth } = window.studioView
+    const panels = stage.root.getObjectByName('portrait-wings')
+    const apron = stage.root.getObjectByName('stage-apron')
+    if (!apron.material.uniforms.softenFloor.value || !panels.visible || panels.children.length !== 2) return false
+    return panels.children.every((panel) => {
+      const centre = Math.abs(panel.position.x), span = Math.abs(panel.scale.x) / 2
+      return centre - span <= screenHalfWidth && centre + span >= 8
+    })
+  })
+  assert.ok(wings, 'portrait concerts fill both sides of the wide backing and soften the floor')
+  await validate(vertical, 'vertical concert on a landscape phone')
+  await vertical.close()
+}
 async function mobileSeek() {
   // Cross 10:00 on a narrow phone. The longer elapsed label shrinks the track.
   const page = await visit(390, 844, true, '#E_DAFCbFGzs')
@@ -1701,9 +1746,13 @@ try {
   for (const sample of samples) {
     assert.equal(sample.error, 0)
     assert.ok(sample.floor < 110, 'blur the stage below every player')
+    if (sample.tilt) {
+      assert.ok(sample.far < 110, 'the join follows the raised corner in either side seat')
+      assert.equal(sample.below, 255, 'no horizontal blur below the raised corner')
+    }
     assert.equal(sample.crowd, 255, 'keep the crowd sharp')
     for (const wing of [sample.left, sample.right])
-      assert.ok(sample.portrait ? wing < 110 : wing === 255, 'blur only portrait wings')
+      assert.ok(sample.portrait || sample.studio ? wing < 110 : wing === 255, 'only soften the intended wings')
   }
   await encore()
   await penlightColors()
@@ -1713,6 +1762,7 @@ try {
   await personalPlaylist(visit, mockPlayer)
   await beatIdle()
   await landscapePlayer()
+  await mobileStage()
   await mobileSeek()
   await penlightSwing()
   await quietPhone()

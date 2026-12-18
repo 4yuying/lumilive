@@ -296,6 +296,12 @@ export function createStage(lights: ShowLights) {
   const debutWings = new Map<DebutBackdrop, T.CanvasTexture>()
   const screens = new T.MeshBasicMaterial({ map: wing })
   gradeStageMaterial(screens)
+  // A vertical stream exposes the black backing of the wide concert screen.
+  // Continue the two LED wings in the screen plane, flush with the apron.
+  const portraitPanels = new T.Group()
+  const panelWidth = 8.15 - 2.5 // Backing edge to just inside the 9:16 opening.
+  portraitPanels.name = 'portrait-wings'
+  root.add(portraitPanels)
   for (const s of [-1, 1]) {
     const blue = 0x2451ff,
       violet = 0x7867ff,
@@ -314,6 +320,10 @@ export function createStage(lights: ShowLights) {
     board.scale.set(3.21, 8.25, 1)
     board.rotation.y = -s * 0.22
     root.add(board)
+    const panel = new T.Mesh(plane, screens)
+    panel.position.set(s * (8.15 - panelWidth / 2), 4.5, 0)
+    panel.scale.set(s * panelWidth, 9, 1)
+    portraitPanels.add(panel)
     for (const side of [-1, 1]) {
       const x = s * (10.68 + 1.61 * side * 0.975),
         z = -0.73 + side * 0.35
@@ -748,7 +758,14 @@ export function createStage(lights: ShowLights) {
     }
   }
   const sessions = new Map<'night' | 'lilac', T.Group>()
-  function update(studio: boolean, reduced: boolean, softenFloor: boolean, theme?: StudioTheme, terraces = false) {
+  function update(
+    studio: boolean,
+    reduced: boolean,
+    portrait: boolean,
+    mobile: boolean,
+    theme?: StudioTheme,
+    terraces = false,
+  ) {
     const separate = theme === 'night' || theme === 'lilac'
     if (separate && !sessions.has(theme)) {
       const set = sessionStage(theme, lights)
@@ -759,12 +776,13 @@ export function createStage(lights: ShowLights) {
     if (studio && !separate && !studioSet.children.length) buildStudio(theme === 'rose')
     studioSet.visible = studio && !separate
     root.visible = !studio
+    portraitPanels.visible = portrait
     const style = lights.backdrop
     if (style && !debutWings.has(style)) debutWings.set(style, debutWing(style))
     screens.map = style ? debutWings.get(style)! : wing
     apron.mesh.visible = !terraces
     apron.studio.value = studio && theme !== 'night' ? 1 : 0
-    apron.softenFloor.value = studio && softenFloor && !separate
+    apron.softenFloor.value = mobile && portrait
     const { x: q, y: beat, z: boost, w: level } = cue
     house.update(studio, reduced, venue.scale.y)
     if (studioSet.visible && studioWall) {

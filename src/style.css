@@ -213,6 +213,21 @@ body:not(.reduced) #venue.finale :is(#arena, #spill, #penlight) {
     linear-gradient(to bottom, transparent 7%, #0003 12%, #000 17.6% 76%, #0004 84%, transparent 90%);
   mask-composite: intersect;
 }
+/* Carry the current studio light out onto the wings. Leave the white
+   catwalks and terrace rows visible where they meet the wide shot. */
+@container venue (height < 540px) or (width < 690px) {
+  #venue:not(.portrait, .flat) #arena.studio + #spill::before {
+    content: '';
+    position: absolute;
+    inset: -5% -7% -6%;
+    background: linear-gradient(to bottom, var(--ceiling), var(--side) 24% 47%, transparent 63%, #d0d7ff66);
+    opacity: 0.42;
+    mask-image:
+      linear-gradient(to right, transparent, black 6.2% 93.8%, transparent),
+      linear-gradient(to bottom, transparent, black 4.5% 94.6%, transparent);
+    mask-composite: intersect;
+  }
+}
 /* Tinted light over the diffused 3D stage, below the player and penlight. */
 .portrait #spill::before,
 .portrait #spill::after {

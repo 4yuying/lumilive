@@ -80,6 +80,7 @@ export class Venue {
   private speakerLimit = 0
   private screenHalfWidth = 8
   private videoBottom = 0
+  private screenTilt = 0
   private currentView = 0
   // Preserve an in-crowd horizon while keeping the nearest waving arms below the stage.
   lift = 0.66
@@ -196,12 +197,13 @@ export class Venue {
 
   private resize = () => {
     const resized = this.sizeBuffer()
-    const { videoWidth, videoHeight } = this
+    const { videoWidth, videoHeight, videoLeft, videoBottom } = this
     this.project(1)
     // ResizeObserver runs after animation callbacks, just before paint.
     // Refit the cabinets and redraw the cleared canvas with the new player
     // bounds now, without advancing playback or the beat a second time.
-    const refit = resized || videoWidth !== this.videoWidth || videoHeight !== this.videoHeight
+    const refit = resized || videoWidth !== this.videoWidth || videoHeight !== this.videoHeight ||
+      videoLeft !== this.videoLeft || videoBottom !== this.videoBottom
     if (refit && this.last && !document.hidden) this.draw(performance.now())
   }
 
@@ -273,8 +275,9 @@ export class Venue {
     m.elements[9] = (2 * (centerY - h * 0.5 + (4.5 * stretch - eye.y) * scale)) / h
     // Project the DOM screen and the stage through the same horizontal
     // perspective. Keep the near edge full height and both edges in bounds.
-    const q = -Math.sign(preset.x) * Math.min(Math.abs(preset.x) * 0.016, 0.12, width / w * 0.25)
-    this.layout.tilt(q, width)
+    const angle = -Math.sign(preset.x) * Math.min(Math.abs(preset.x) * 0.016, 0.12, width / w * 0.25)
+    const q = this.layout.tilt(angle, width)
+    this.screenTilt = q
     if (q) {
       const cx = (2 * left + width) / w - 1, cy = 1 - 2 * centerY / h
       const r = width / w, a = q / r, b = 1 - a * cx, s = 1 - Math.abs(q)
@@ -355,10 +358,10 @@ export class Venue {
       this.spill.style.setProperty('--floor', 'color-mix(in srgb,' + color + ' 10%,black)')
       this.color = color
     }
-    const mobilePortrait = !!this.player.song.portrait && (this.width < 690 || this.height < 540)
-    const { theme } = this.player.song
+    const { mobile } = this.layout
+    const { theme, portrait = false } = this.player.song
     // In this wide shot the lower terrace continues past the camera crop.
-    const terraces = studio && theme === 'rose' && !this.player.song.portrait
+    const terraces = studio && theme === 'rose' && !portrait
     this.canvas.classList.toggle('terraces', terraces)
     // A wave from the viewer's own seat pulls a pair of house lamps onto it.
     const { focus } = this.stage.house
@@ -367,13 +370,13 @@ export class Venue {
       focus.point.copy(this.anchor).add(this.crowd.root.position)
       focus.point.y += 0.35
     }
-    this.stage.update(studio, this.reduced, mobilePortrait, theme, terraces)
+    this.stage.update(studio, this.reduced, portrait, mobile, theme, terraces)
     if (studio && (!theme || theme === 'rose'))
       this.stage.fitSpeakers(
         this.speakerLimit,
         this.screenHalfWidth,
         this.camera.position,
-        !!this.player.song.portrait,
+        portrait,
       )
     this.crowd.update(this.room.seconds, this.lights, this.reduced, this.camera, this.screenHalfWidth)
     const stretch = this.stage.root.scale.y
@@ -391,8 +394,10 @@ export class Venue {
       this.videoBottom,
       this.videoWidth,
       this.videoHeight,
-      !!this.player.song.portrait,
+      portrait,
       terraces,
+      this.screenTilt,
+      studio && mobile,
     )
     // Keep the stage depth for occlusion, but never sample arms or penlights
     // in the soft transition at the edge of the player.

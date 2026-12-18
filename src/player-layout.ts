@@ -26,12 +26,23 @@ export class PlayerLayout {
   width = 1
   height = 1
 
+  get mobile() {
+    return this.width < 690 || this.height < 540
+  }
+
+  private readonly webkit = CSS.supports('-webkit-touch-callout: none') || CSS.supports('-webkit-hyphens: none')
   private tiltStyle = ''
   tilt(q: number, width: number) {
+    // WebKit can paint a perspective iframe as a parallelogram even though
+    // its DOM bounds describe a trapezoid. Keep the screen plane square on
+    // phones and let the camera position provide the seat parallax.
+    if (this.mobile && this.webkit) q = 0
     const style = q ? `matrix3d(1,0,0,${2*q/width},0,${1-Math.abs(q)},0,0,0,0,1,0,${q*width/2},0,0,1)` : ''
-    if (style === this.tiltStyle) return
-    this.tiltStyle = style
-    this.screen.style.transform = this.spill.style.transform = style
+    if (style !== this.tiltStyle) {
+      this.tiltStyle = style
+      this.screen.style.transform = this.spill.style.transform = style
+    }
+    return q
   }
 
   constructor(private screen: HTMLElement) {

@@ -3,12 +3,29 @@ import test from 'node:test'
 import { ShowLights, detectedWash, encoreAt, rigColor } from '../src/cues.ts'
 import { chapterAt, chaptersFor, weekendId, weekendTenId } from '../src/setlist.ts'
 import { houseBeams } from '../src/house-beams.ts'
+import { stageApron } from '../src/apron.ts'
 import { createFrontBeams } from '../src/front-beams.ts'
 import { Vector2, Vector3 } from 'three'
 import { blueEnd, houseColor, stickColors, violetEnd } from '../src/penlight-colors.ts'
 import { detectProfile, heardTempo, resolveProfile } from '../src/show-profile.ts'
 
 const settings = { quiet: true, reduced: false, blend: true, level: 1, parallax: true }
+
+test('the extended apron keeps its centre, deck height and LED spacing at the screen', () => {
+  const lights = new ShowLights()
+  const { mesh } = stageApron(lights.cue, houseBeams(lights).uniforms)
+  const { position, uv } = mesh.geometry.attributes
+  const last = mesh.geometry.parameters.widthSegments
+  const centre = last / 2
+  assert.ok(position.getX(0) < -30 && position.getX(last) > 30)
+  for (const x of [-8, 0, 8]) {
+    const i = centre + x * 4
+    assert.equal(position.getX(i), x)
+    assert.equal(uv.getX(i), x)
+    assert.ok(Math.abs(position.getY(i)) < 0.02)
+    assert.equal(uv.getX(i + 1) - uv.getX(i), 0.25)
+  }
+})
 
 test('Weekend 10 uses independent, chapter-relative cues unless the viewer chooses another source', () => {
   const lights = new ShowLights()
