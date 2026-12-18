@@ -28,13 +28,14 @@ function setup(t, hash = '') {
   const start = () => Number(new URL(frames.at(-1).src).searchParams.get('start'))
   function loadApi() {
     window.YT = {
-      PlayerState: { PLAYING: 1, PAUSED: 2 },
+      PlayerState: { PLAYING: 1, PAUSED: 2, BUFFERING: 3 },
       Player: class {
         constructor(id, { events }) {
           players.push(this)
           this.seconds = start()
           this.ready = () => events.onReady({ target: this })
           this.fail = (data) => events.onError({ target: this, data })
+          this.buffer = () => events.onStateChange({ data: 3, target: this })
           this.playVideo = () => events.onStateChange({ data: 1, target: this })
         }
         getCurrentTime() {
@@ -161,3 +162,25 @@ for (const scenario of ['paused', 'clip', 'restricted', 'advanced']) {
     assert.equal(player.failedSeek, undefined)
   })
 }
+
+test('a stalled Princess Viral seek restarts once even without an iframe error', (t) => {
+  const { player, players, loadApi } = setup(t, '#88dUBcRyO8w')
+  let now = 0
+  t.mock.method(performance, 'now', () => now)
+  loadApi()
+  players[0].ready()
+  player.toggle()
+  player.seek(100)
+  players[0].buffer()
+  now = 14999
+  player.sampleTime()
+  assert.equal(players.length, 1)
+  now++
+  player.sampleTime()
+  assert.equal(player.failedSeek, 100)
+  players[1].ready()
+  assert.equal(player.position, 0)
+  assert.equal(player.state, 'playing')
+  players[1].fail(5)
+  assert.equal(player.state, 'error')
+})

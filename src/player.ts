@@ -238,6 +238,7 @@ export class StagePlayer {
   private played = false
   private presetStart?: 'cued' | 'requested'
   private seekRecovery?: number
+  private seekDeadline = 0
   failedSeek?: number
   private pendingSeek?: { target: number; requested: number }
   private start = 0
@@ -483,20 +484,8 @@ export class StagePlayer {
         },
         onError: (e) => {
           if (generation !== this.generation || this.state === 'error') return
-          const target = this.seekRecovery
+          if (e.data === 5 && this.seekRecovery !== undefined) return this.recoverSeek(this.seekRecovery)
           this.seekRecovery = undefined
-          if (e.data === 5 && target !== undefined) {
-            // Replace the failed frame once. Its late state events must not
-            // interrupt the restart or trigger another automatic attempt.
-            this.failedSeek = target
-            this.message(t('指定時間無法播放，改從影片開頭播放。'))
-            this.selection++
-            this.setPosition(0)
-            this.played = false
-            this.resume = true
-            this.rebuild(0)
-            return
-          }
           if (e.data === 5 && this.presetStart === 'requested') {
             // Retry without start/end before continuous playback can skip
             // this song. A zero start cannot trigger another automatic retry.
@@ -691,6 +680,7 @@ export class StagePlayer {
     const target = Math.max(this.lowerBound, Math.min(seconds, this.upperBound || seconds))
     this.seekRecovery = this.song.id === '88dUBcRyO8w' && !this.song.linked &&
       this.state === 'playing' && target >= 1 && target < this.upperBound ? target : undefined
+    if (this.seekRecovery !== undefined) this.seekDeadline = performance.now() + 15000
     if (this.failedSeek !== undefined) {
       this.failedSeek = undefined
       this.onStatus?.()
@@ -738,9 +728,25 @@ export class StagePlayer {
     if (this.chapter !== previous) this.onChapter?.()
   }
 
+  private recoverSeek(target: number) {
+    // Replacing the failed frame invalidates late events and clears the retry.
+    this.failedSeek = target
+    this.message(t('指定時間無法播放，改從影片開頭播放。'))
+    this.selection++
+    this.setPosition(0)
+    this.played = false
+    this.resume = true
+    this.rebuild(0)
+  }
+
   // Sample once for both light and rhythm. Paused scrubs still change the
   // picture, but only a playing video contributes to the crowd's beat.
   sampleTime() {
+    // Some stalled seeks never emit an iframe error.
+    if (this.state === 'buffering' && this.seekRecovery !== undefined && performance.now() >= this.seekDeadline) {
+      this.recoverSeek(this.seekRecovery)
+      return null
+    }
     if (!this.ready || !this.player || (this.state !== 'paused' && this.state !== 'playing')) return null
     const state = this.player.getPlayerState()
     if (state === YT.PlayerState.PLAYING || state === YT.PlayerState.PAUSED) {
