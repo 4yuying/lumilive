@@ -149,17 +149,17 @@ const translations = new Map<string, [string, string, string]>(
       'Playback stopped. Retry or select YouTube to keep watching.',
       '재생이 중단됐어요. 다시 시도하거나 YouTube에서 이어 보세요.',
     ],
-    使用場館控制: ['会場のボタンで操作', 'Use venue controls', '공연장 버튼으로 조작'],
+    收起影片控制列: ['動画の操作バーを隠す', 'Hide video controls', '영상 컨트롤 숨기기'],
     '收起控制列時會嘗試關閉 CC。要選畫質或字幕，請顯示控制列並使用 YouTube 的設定。': [
       '操作バーを隠すと字幕をオフにします。画質や字幕は操作バーを表示して YouTube の設定で選べます。',
       'We try to turn off CC when controls are hidden. Show controls to choose quality or captions in YouTube settings.',
       '컨트롤을 숨기면 자막 끄기를 시도해요. 화질과 자막은 컨트롤을 표시한 뒤 YouTube 설정에서 선택하세요.',
     ],
-    '開啟後，請用場館按鈕或 J、K、L 控制播放。觸碰銀幕不會操作影片。切換時會重載影片。':
+    '在左下角操作，或按 J、K、L 倒退、播放或暫停、快轉。切換時會重載影片。直接碰觸影片仍可能顯示 YouTube 介面。':
       [
-        'オンにすると動画へのタッチ操作が無効になります。会場のボタンか J・K・L で操作してください。切り替えると動画を再読み込みします。',
-        'Use the venue buttons or J, K and L. Taps on the screen are ignored. Switching reloads the video.',
-        '켜면 화면을 터치해도 영상이 조작되지 않아요. 공연장 버튼이나 J, K, L을 사용하세요. 전환하면 영상을 다시 불러와요.',
+        '左下のボタンか J・K・L で巻き戻し、再生・一時停止、早送りします。設定変更時に再読み込みします。動画に触れると YouTube の表示が出ることがあります。',
+        'Use the bottom left controls or J, K and L to rewind, play or pause, and skip ahead. Switching reloads the video. Touching it may still show YouTube controls.',
+        '왼쪽 아래 버튼이나 J, K, L로 되감기, 재생 또는 일시 정지, 빨리 감기를 할 수 있어요. 설정을 바꾸면 영상을 다시 불러와요. 영상을 터치하면 YouTube 화면이 표시될 수 있어요.',
       ],
     節拍: ['リズム', 'Beat', '박자'],
     螢光棒顏色與節拍: ['ペンライトの色とリズム', 'Penlight color and beat', '응원봉 색상과 박자'],
