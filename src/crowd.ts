@@ -643,9 +643,13 @@ const pose = /* glsl */ `
       p.z += .19;
     #elif defined(BLOOM)
       vec3 eye = normalize(cameraPosition-p-modelMatrix[3].xyz);
-      vec3 across = normalize(cross(v,eye));
-      // Keep the bloom just in front of the tube at every spectator scale.
-      p += seat.w*lamp*(glow.x*across + glow.y*v + eye*(${tubeRadius}+.003));
+      vec3 lateral = cross(v,eye);
+      float sine = length(lateral);
+      vec3 across = lateral / max(sine,.0001);
+      // A fixed step towards the eye sinks into a tilted tube, slicing
+      // the glow into bright strips. Offset along the cylinder normal.
+      vec3 outward = cross(across,v);
+      p += seat.w*lamp*(glow.x*across + glow.y*v + outward*(${tubeRadius}+.003));
       // A star travels from the nearest rows towards the stage. Use the
       // same tip, direction and depth test as the real moving penlight.
       float local = starAge - (.9*rowDepth+.41*r+.26*flank);
