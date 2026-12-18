@@ -689,6 +689,9 @@
   .portrait #cheers button {
     width: 44px;
   }
+  .portrait .views {
+    justify-content: center;
+  }
   .portrait .track {
     max-width: calc(100% - 18px);
     justify-items: center;
@@ -717,6 +720,29 @@
       radial-gradient(ellipse 35% 64% at 0% 100%, #06061ae0, transparent),
       radial-gradient(ellipse 29% 91% at 100% 62%, #080627af, transparent),
       linear-gradient(to right, #0c092a48, transparent 24% 76%, #09092840);
+  }
+}
+/* Keep the two control groups compact when the landscape wings have room. */
+@container venue (height < 540px) and (width >= 740px) {
+  .portrait header {
+    grid-template-columns: 148px;
+  }
+  .portrait .tools,
+  .portrait #cheers {
+    display: flex;
+    width: 148px;
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+  .portrait .tools > :is(button, a),
+  .portrait #cheers button {
+    flex: 0 0 44px;
+  }
+  .portrait #login {
+    justify-self: center;
+  }
+  .portrait .views {
+    width: 148px;
   }
 }
 /* On a short landscape phone, keep the bottom of the speaker cabinets
